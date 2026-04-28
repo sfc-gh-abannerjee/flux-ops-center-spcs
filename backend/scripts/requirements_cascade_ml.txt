@@ -15,7 +15,7 @@ numpy>=1.24.0
 
 # Deep Learning (for GNN training)
 torch>=2.0.0
-torch-geometric>=2.4.0
+torch-geometric>=2.7.0
 
 # Utilities
 tqdm>=4.65.0
