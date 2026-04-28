@@ -12,5 +12,5 @@ scipy
 toml
 python-multipart
 python-dotenv
-pydantic-settings>=2.0.0
+pydantic-settings>=2.14.0
 orjson>=3.9.0
