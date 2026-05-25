@@ -1,3 +1,21 @@
+# Secrets — NEVER commit these
+POSTGRES_CREDENTIALS.txt
+*_CREDENTIALS.txt
+credentials.json
+.env
+.env.*
+!.env.example
+!.env.template
+rsa_key
+rsa_key.p8
+rsa_key.pub
+*.p8
+*.pem
+*_rsa
+*_rsa.pub
+.pgpass
+.netrc
+
 # Dependencies
 node_modules/
 __pycache__/
