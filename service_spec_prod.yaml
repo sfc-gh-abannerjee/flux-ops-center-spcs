@@ -4,7 +4,7 @@
 # Multi-instance configuration that eliminates cold-start delays (30-45s).
 #
 # Key differences from service.yaml (development):
-#   - min_instances: 2  — keeps at least 2 containers warm at all times
+#   - min_instances: 1  — single warm instance, auto-scales up to 5 under load
 #   - max_instances: 5  — scales out under load
 #   - Higher memory/CPU limits for production workloads
 #
@@ -50,6 +50,6 @@ spec:
   - name: app
     port: 8080
     public: true
-  # High availability: minimum 2 instances eliminates cold start delays (30-45s)
-  min_instances: 2
+  # Single warm instance; auto-scales up to 5 under load (demo usage pattern)
+  min_instances: 1
   max_instances: 5
