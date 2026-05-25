@@ -32,7 +32,10 @@ spec:
       VITE_POSTGRES_PORT: "5432"
       VITE_POSTGRES_DATABASE: postgres
       VITE_POSTGRES_USER: <your_username>
-      VITE_POSTGRES_PASSWORD: <your_password>
+    secrets:
+      - snowflakeSecret: <database>.APPLICATIONS.POSTGRES_CREDENTIALS
+        secretKeyRef: password
+        envVarName: VITE_POSTGRES_PASSWORD
     resources:
       requests:
         memory: 0.5Gi

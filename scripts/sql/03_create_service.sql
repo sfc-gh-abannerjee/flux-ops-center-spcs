@@ -24,8 +24,8 @@
 --   <% warehouse %>      - Warehouse for queries
 --   <% postgres_host %>  - Postgres instance hostname (from SHOW POSTGRES INSTANCES)
 --   <% postgres_user %>  - Postgres application user (default: application)
---   <% postgres_password %> - Postgres application user password
---   <% postgres_secret %> - Secret containing Postgres credentials (optional)
+--   <% applications_schema %> - Schema containing Postgres credentials secret (default: APPLICATIONS)
+--   <% postgres_secret %> - Secret containing Postgres credentials (POSTGRES_CREDENTIALS)
 --   <% cortex_agent_name %> - Cortex Agent name (default: GRID_INTELLIGENCE_AGENT)
 --   <% cortex_agent_database %> - Database containing Cortex Agent (default: SNOWFLAKE_INTELLIGENCE)
 --   <% cortex_agent_schema %> - Schema containing Cortex Agent (default: AGENTS)
@@ -91,7 +91,6 @@ spec:
         VITE_POSTGRES_PORT: "5432"
         VITE_POSTGRES_DATABASE: postgres
         VITE_POSTGRES_USER: <% postgres_user | default('application') %>
-        VITE_POSTGRES_PASSWORD: <% postgres_password %>
       resources:
         requests:
           cpu: 2
@@ -99,6 +98,10 @@ spec:
         limits:
           cpu: 4
           memory: 8Gi
+      secrets:
+        - snowflakeSecret: <% database %>.<% applications_schema | default('APPLICATIONS') %>.POSTGRES_CREDENTIALS
+          secretKeyRef: password
+          envVarName: VITE_POSTGRES_PASSWORD
   endpoints:
     - name: app
       port: 8080
