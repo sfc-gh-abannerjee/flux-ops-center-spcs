@@ -95,8 +95,8 @@ export const DOCK_PANEL_DIMENSIONS = {
 } as const;
 
 export const SUGGESTED_PROMPTS = [
-  "What are the transformer oil sampling procedures for high-voltage equipment?",
-  "Explain NERC TPL-001 cascade prevention requirements",
-  "What are the safety procedures for vegetation management near power lines?",
-  "How should I configure SEL-387E differential protection relays?"
+  "Show top 5 transformers near thermal limit in the Houston area",
+  "What are the highest-risk substations from the latest cascade analysis?",
+  "Summarize active outages and their estimated restoration times",
+  "Which assets have GCN-flagged failure probability above 0.8?",
 ];
