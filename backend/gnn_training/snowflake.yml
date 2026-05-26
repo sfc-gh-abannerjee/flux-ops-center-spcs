@@ -1,0 +1,28 @@
+definition_version: 2
+
+# GCN cascade failure training notebook.
+# Deploy: snow notebook deploy cascade_gcn_training -c se_demo \
+#           --database FLUX_DB --schema ML_DEMO --warehouse FLUX_WH
+#
+# After deploy, wire PyPI access (C3):
+#   snow sql -q "ALTER NOTEBOOK FLUX_DB.ML_DEMO.TRAIN_CASCADE_GCN
+#     SET EXTERNAL_ACCESS_INTEGRATIONS = (PYPI_ACCESS_INTEGRATION);" -c se_demo
+
+entities:
+  cascade_gcn_training:
+    type: notebook
+    identifier:
+      name: TRAIN_CASCADE_GCN
+      schema: ML_DEMO
+      database: FLUX_DB
+
+    # GPU_POOL (GPU_NV_S) — auto_resume=true, purpose: "GPU compute for PyTorch training and Container Runtime notebooks"
+    # ML_DATA_SCIENCE_POOL referenced in backend/ml/snowflake.yml does NOT exist in this account.
+    compute_pool: GPU_POOL
+    runtime_name: SYSTEM$GPU_RUNTIME
+
+    query_warehouse: FLUX_WH
+    notebook_file: train_cascade_gcn.ipynb
+
+    artifacts:
+      - train_cascade_gcn.ipynb
