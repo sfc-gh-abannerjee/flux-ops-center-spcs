@@ -1908,24 +1908,76 @@ async def get_postgres_substation_status():
         cursor = conn.cursor()
         
         cursor.execute(f"""
-            SELECT 
-                SUBSTATION_ID as substation_id,
-                SUBSTATION_NAME as substation_name,
-                COUNT(*) as circuit_count,
-                ROUND(AVG(AVG_LOAD_PERCENT), 2) as avg_load,
-                ROUND(AVG(AVG_HEALTH_SCORE), 2) as avg_health,
-                ROUND(MAX(AVG_LOAD_PERCENT), 2) as worst_circuit_load,
-                ROUND(MIN(AVG_HEALTH_SCORE), 2) as worst_circuit_health,
-                COUNT(CASE WHEN AVG_LOAD_PERCENT > 85 THEN 1 END) as critical_circuits,
-                COUNT(CASE WHEN AVG_LOAD_PERCENT > 70 AND AVG_LOAD_PERCENT <= 85 THEN 1 END) as warning_circuits,
-                CASE 
-                    WHEN MAX(AVG_LOAD_PERCENT) > 85 OR MIN(AVG_HEALTH_SCORE) < 50 THEN 'critical'
-                    WHEN MAX(AVG_LOAD_PERCENT) > 70 OR MIN(AVG_HEALTH_SCORE) < 70 THEN 'warning'
+            WITH circuit_transformers AS (
+                -- Deduplicate to avoid meter→transformer fanout
+                SELECT DISTINCT CIRCUIT_ID, TRANSFORMER_ID
+                FROM {DB}.PRODUCTION.METER_INFRASTRUCTURE
+                WHERE TRANSFORMER_ID IS NOT NULL
+            ),
+            circuit_load AS (
+                -- Per-circuit avg/max load over last hour, one row per circuit
+                SELECT
+                    ct.CIRCUIT_ID,
+                    AVG(thl.LOAD_FACTOR_PCT) AS avg_circuit_load,
+                    MAX(thl.LOAD_FACTOR_PCT) AS max_circuit_load
+                FROM circuit_transformers ct
+                JOIN {DB}.PRODUCTION.TRANSFORMER_HOURLY_LOAD thl
+                    ON thl.TRANSFORMER_ID = ct.TRANSFORMER_ID
+                    AND thl.LOAD_HOUR > DATEADD('hour', -1, CURRENT_TIMESTAMP())
+                GROUP BY ct.CIRCUIT_ID
+            ),
+            substation_circuit_rollup AS (
+                -- Aggregate circuit-level load metrics per substation
+                SELECT
+                    cm.SUBSTATION_ID,
+                    COUNT(DISTINCT cm.CIRCUIT_ID)                                          AS circuit_count,
+                    ROUND(AVG(cl.avg_circuit_load), 2)                                     AS avg_load,
+                    ROUND(MAX(cl.max_circuit_load), 2)                                     AS max_load,
+                    COUNT(CASE WHEN cl.avg_circuit_load > 85 THEN 1 END)                   AS critical_circuits,
+                    COUNT(CASE WHEN cl.avg_circuit_load BETWEEN 70 AND 85 THEN 1 END)      AS warning_circuits
+                FROM {DB}.PRODUCTION.CIRCUIT_METADATA cm
+                LEFT JOIN circuit_load cl ON cl.CIRCUIT_ID = cm.CIRCUIT_ID
+                GROUP BY cm.SUBSTATION_ID
+            ),
+            substation_health AS (
+                -- Transformer health score rollup; TRANSFORMER_METADATA has direct SUBSTATION_ID
+                SELECT
+                    SUBSTATION_ID,
+                    ROUND(AVG(HEALTH_SCORE), 2) AS avg_health,
+                    ROUND(MIN(HEALTH_SCORE), 2) AS min_health
+                FROM {DB}.PRODUCTION.TRANSFORMER_METADATA
+                GROUP BY SUBSTATION_ID
+            ),
+            last_reading AS (
+                -- Latest AMI reading time per substation via CIRCUIT_HEALTH_REALTIME
+                SELECT
+                    cm.SUBSTATION_ID,
+                    MAX(chr.LAST_READING_TIME) AS last_reading_time
+                FROM {DB}.PRODUCTION.CIRCUIT_METADATA cm
+                JOIN {DB}.APPLICATIONS.CIRCUIT_HEALTH_REALTIME chr
+                    ON chr.CIRCUIT_ID = cm.CIRCUIT_ID
+                GROUP BY cm.SUBSTATION_ID
+            )
+            SELECT
+                sub.SUBSTATION_ID                                      AS substation_id,
+                sub.SUBSTATION_NAME                                    AS substation_name,
+                COALESCE(scr.circuit_count, 0)                         AS circuit_count,
+                scr.avg_load                                           AS avg_load,
+                sh.avg_health                                          AS avg_health,
+                scr.max_load                                           AS worst_circuit_load,
+                sh.min_health                                          AS worst_circuit_health,
+                COALESCE(scr.critical_circuits, 0)                     AS critical_circuits,
+                COALESCE(scr.warning_circuits, 0)                      AS warning_circuits,
+                CASE
+                    WHEN scr.max_load > 85 OR sh.min_health < 50 THEN 'critical'
+                    WHEN scr.max_load > 70 OR sh.min_health < 70 THEN 'warning'
                     ELSE 'good'
-                END as status,
-                MAX(LAST_UPDATED) as last_updated
-            FROM {DB}.APPLICATIONS.CIRCUIT_STATUS_REALTIME
-            GROUP BY SUBSTATION_ID, SUBSTATION_NAME
+                END                                                    AS status,
+                lr.last_reading_time                                   AS last_updated
+            FROM {DB}.PRODUCTION.SUBSTATIONS sub
+            LEFT JOIN substation_circuit_rollup scr ON scr.SUBSTATION_ID = sub.SUBSTATION_ID
+            LEFT JOIN substation_health sh ON sh.SUBSTATION_ID = sub.SUBSTATION_ID
+            LEFT JOIN last_reading lr ON lr.SUBSTATION_ID = sub.SUBSTATION_ID
             ORDER BY worst_circuit_load DESC NULLS LAST
         """)
         

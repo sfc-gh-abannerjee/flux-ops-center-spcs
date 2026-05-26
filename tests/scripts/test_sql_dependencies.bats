@@ -326,8 +326,13 @@ table_is_created() {
     [ "$status" -eq 0 ]
 }
 
-@test "CIRCUIT_STATUS_REALTIME view is created" {
-    run grep -i "CREATE.*VIEW.*CIRCUIT_STATUS_REALTIME" "$QUICKSTART_SQL"
+@test "CIRCUIT_OUTAGE_STATUS view is created" {
+    run grep -i "CREATE.*VIEW.*CIRCUIT_OUTAGE_STATUS" "$QUICKSTART_SQL"
+    [ "$status" -eq 0 ]
+}
+
+@test "CIRCUIT_HEALTH_REALTIME dynamic table is created" {
+    run grep -i "CREATE.*DYNAMIC TABLE.*CIRCUIT_HEALTH_REALTIME" "$QUICKSTART_SQL"
     [ "$status" -eq 0 ]
 }
 

@@ -113,7 +113,8 @@ class Tables:
     SERVICE_AREAS_MV = get_applications_table("FLUX_OPS_CENTER_SERVICE_AREAS_MV")
     VEGETATION_RISK_COMPUTED = get_applications_table("VEGETATION_RISK_COMPUTED")
     VEGETATION_RISK_ENHANCED = get_applications_table("VEGETATION_RISK_ENHANCED")
-    CIRCUIT_STATUS_REALTIME = get_applications_table("CIRCUIT_STATUS_REALTIME")
+    CIRCUIT_HEALTH_REALTIME = get_applications_table("CIRCUIT_HEALTH_REALTIME")
+    CIRCUIT_OUTAGE_STATUS = get_applications_table("CIRCUIT_OUTAGE_STATUS")
     
     # ML_DEMO tables
     GRID_NODES = get_ml_demo_table("GRID_NODES")

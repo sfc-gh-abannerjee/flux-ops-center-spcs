@@ -54,7 +54,7 @@ This creates all Ops Center-specific objects:
 
 | Schema | Objects Created |
 |--------|-----------------|
-| `APPLICATIONS` | FLUX_OPS_CENTER_KPIS, FLUX_OPS_CENTER_TOPOLOGY, FLUX_OPS_CENTER_TOPOLOGY_NODES, FLUX_OPS_CENTER_SERVICE_AREAS_MV, VEGETATION_RISK_COMPUTED, CIRCUIT_STATUS_REALTIME |
+| `APPLICATIONS` | FLUX_OPS_CENTER_KPIS, FLUX_OPS_CENTER_TOPOLOGY, FLUX_OPS_CENTER_TOPOLOGY_NODES, FLUX_OPS_CENTER_SERVICE_AREAS_MV, VEGETATION_RISK_COMPUTED, CIRCUIT_HEALTH_REALTIME (DT), CIRCUIT_OUTAGE_STATUS (VIEW) |
 | `ML_DEMO` | GRID_NODES, GRID_EDGES, T_TRANSFORMER_TEMPORAL_TRAINING, V_TRANSFORMER_ML_INFERENCE |
 | `CASCADE_ANALYSIS` | NODE_CENTRALITY_FEATURES_V2, PRECOMPUTED_CASCADES, GNN_PREDICTIONS |
 
@@ -103,7 +103,8 @@ Ops Center views created by `30_ops_center_dependencies.sql`:
 | `FLUX_OPS_CENTER_TOPOLOGY_FEEDERS` | Feeder/circuit details |
 | `FLUX_OPS_CENTER_SERVICE_AREAS_MV` | Service area summaries |
 | `VEGETATION_RISK_COMPUTED` | Tree proximity risk analysis |
-| `CIRCUIT_STATUS_REALTIME` | Real-time circuit status |
+| `CIRCUIT_HEALTH_REALTIME` | AMI-derived per-circuit health metrics (Dynamic Table, 15-min lag) |
+| `CIRCUIT_OUTAGE_STATUS` | Per-circuit outage events for ops center map (View) |
 
 ### ML_DEMO Schema (from flux-utility-solutions)
 
