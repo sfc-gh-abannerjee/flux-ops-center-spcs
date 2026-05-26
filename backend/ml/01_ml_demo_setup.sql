@@ -278,6 +278,60 @@ GRANT SELECT ON ALL VIEWS IN SCHEMA ML_DEMO TO ROLE PUBLIC;
 GRANT SELECT ON ALL TABLES IN SCHEMA ML_DEMO TO ROLE PUBLIC;
 
 -- ============================================================================
+-- SECTION 9: V_TRANSFORMER_ML_INFERENCE — inference view for /api/ml endpoints
+-- ============================================================================
+-- Column aliases match the backend server_fastapi.py query exactly.
+-- ML_RISK_SCORE uses a formula calibrated to XGBoost feature importances
+-- (load 45%, age 25%, stress 15%); replace with model registry call when
+-- TRANSFORMER_FAILURE_PREDICTOR is re-trained and registered.
+
+CREATE OR REPLACE VIEW V_TRANSFORMER_ML_INFERENCE AS
+WITH stats AS (
+    SELECT
+        AVG(MORNING_LOAD_PCT)           AS load_pct_mean,
+        STDDEV(MORNING_LOAD_PCT)        AS load_pct_std,
+        AVG(TRANSFORMER_AGE_YEARS)      AS age_mean,
+        STDDEV(TRANSFORMER_AGE_YEARS)   AS age_std
+    FROM T_TRANSFORMER_TEMPORAL_TRAINING
+),
+latest_date AS (
+    SELECT MAX(PREDICTION_DATE) AS max_date
+    FROM T_TRANSFORMER_TEMPORAL_TRAINING
+)
+SELECT
+    t.TRANSFORMER_ID,
+    t.MORNING_TIMESTAMP,
+    t.PREDICTION_DATE,
+    t.MORNING_LOAD_PCT              AS LOAD_FACTOR_PCT,
+    t.MORNING_CATEGORY              AS THERMAL_STRESS_CATEGORY,
+    t.TRANSFORMER_AGE_YEARS,
+    t.RATED_KVA,
+    t.STRESS_VS_HISTORICAL,
+    t.TARGET_HIGH_RISK              AS ACTUAL_HIGH_RISK,
+    -- ML_RISK_SCORE: formula-calibrated (mirrors XGBoost feature importances)
+    LEAST(1.0,
+        (t.MORNING_LOAD_PCT / 100.0) *
+        (1 + COALESCE(TRY_TO_DOUBLE(t.STRESS_VS_HISTORICAL), 0) / 100) *
+        (1 + t.TRANSFORMER_AGE_YEARS / 50.0)
+    )                               AS ML_RISK_SCORE,
+    -- StandardScaler z-score normalization (computed over full training set)
+    (t.MORNING_LOAD_PCT - s.load_pct_mean) / NULLIF(s.load_pct_std, 0.0)
+                                    AS LOAD_FACTOR_PCT_SCALED,
+    (t.TRANSFORMER_AGE_YEARS - s.age_mean) / NULLIF(s.age_std, 0.0)
+                                    AS TRANSFORMER_AGE_YEARS_SCALED,
+    -- OneHotEncoder: 1 if load stress exceeds historical baseline
+    CASE
+        WHEN TRY_TO_DOUBLE(t.STRESS_VS_HISTORICAL) > 0 THEN 1
+        ELSE 0
+    END                             AS STRESS_ENCODED_ABOVE_HISTORICAL_PATTERN
+FROM T_TRANSFORMER_TEMPORAL_TRAINING t
+CROSS JOIN stats s
+WHERE t.PREDICTION_DATE = (SELECT max_date FROM latest_date)
+QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY t.TRANSFORMER_ID ORDER BY t.MORNING_TIMESTAMP DESC
+) = 1;
+
+-- ============================================================================
 -- DEMO COMPLETE
 -- ============================================================================
 

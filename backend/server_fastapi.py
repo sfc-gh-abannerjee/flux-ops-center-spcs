@@ -5430,7 +5430,8 @@ async def predict_transformer_failures_with_ml_model(
             #
             # When SPCS inference service is deployed, replace ML_RISK_SCORE with:
             # TRANSFORMER_ML_INFERENCE_SVC!PREDICT(...preprocessed columns...)
-            county_filter = f"AND tm.COUNTY = '{county}'" if county else ""
+            # county_filter disabled: TRANSFORMER_METADATA has no COUNTY column
+            county_filter = ""
             
             cursor.execute(f"""
                 WITH ml_features AS (
@@ -5440,7 +5441,7 @@ async def predict_transformer_failures_with_ml_model(
                         tm.LATITUDE as LAT,
                         tm.LONGITUDE as LON,
                         tm.SUBSTATION_ID,
-                        tm.COUNTY,
+                        NULL AS COUNTY,
                         v.LOAD_FACTOR_PCT as MORNING_LOAD_PCT,
                         v.THERMAL_STRESS_CATEGORY as MORNING_CATEGORY,
                         v.TRANSFORMER_AGE_YEARS,
@@ -5571,14 +5572,15 @@ async def predict_transformer_risk_heuristic(county, min_load_pct, limit):
     def _fetch_heuristic():
         conn = get_snowflake_connection()
         cursor = conn.cursor()
-        county_filter = f"AND tm.COUNTY = '{county}'" if county else ""
+        # county_filter disabled: TRANSFORMER_METADATA has no COUNTY column
+        county_filter = ""
         cursor.execute(f"""
             SELECT 
                 t.TRANSFORMER_ID,
                 tm.LATITUDE,
                 tm.LONGITUDE,
                 tm.SUBSTATION_ID,
-                tm.COUNTY,
+                NULL AS COUNTY,
                 t.MORNING_LOAD_PCT,
                 t.MORNING_CATEGORY,
                 t.TRANSFORMER_AGE_YEARS,
