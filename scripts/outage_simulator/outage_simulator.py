@@ -142,8 +142,8 @@ async def spawn_outage(
     async with pool.acquire() as conn:  # type: ignore[union-attr]
         row = await conn.fetchrow(
             """INSERT INTO public.outages
-               (latitude, longitude, substation_id, cause, severity,
-                customers_affected, estimated_restoration_time, scenario, status)
+               (lat, lon, substation_id, cause, severity,
+                customers_affected, predicted_resolution_time, scenario, status)
                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'ACTIVE')
                RETURNING outage_id""",
             lat,
