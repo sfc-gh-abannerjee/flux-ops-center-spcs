@@ -19,7 +19,7 @@ import {
   MyLocation, ZoomIn, GridOn, PushPin, FavoriteOutlined,
   Whatshot, WbSunny, Thermostat, Opacity, SkipPrevious, FastRewind, PlayArrow, Pause, 
   FastForward, SkipNext, Layers, Power, Hub, Park, Business, ElectricalServices, CheckCircle,
-  Groups, LocationOn, Water, Refresh, Timeline
+  Groups, LocationOn, Water, Refresh, Timeline, AutoAwesome
 } from '@mui/icons-material';
 // Performance: Lazy load ChatDrawer (contains Vega charting library ~500KB)
 const ChatDrawer = lazy(() => import('./ChatDrawer'));
@@ -595,7 +595,7 @@ function App() {
   const [cascadeIsDocked, setCascadeIsDocked] = useState(true);
   const [cascadeDockedSize, setCascadeDockedSize] = useState<DockedPanelSize>('minimized');
   const [chatDrawerIsDocked, setChatDrawerIsDocked] = useState(true);
-  const [chatDrawerDockedSize, setChatDrawerDockedSize] = useState<DockedPanelSize>('minimized');
+  const [chatDrawerDockedSize, setChatDrawerDockedSize] = useState<DockedPanelSize>('compact');
   
   const [isLoadingData, setIsLoadingData] = useState(true);
   const [isSpinning, setIsSpinning] = useState(true);
@@ -1212,7 +1212,8 @@ function App() {
     vegetation: false,
     waterBodies: false,
     cascadeAnalysis: true,  // # Always enabled - panel is always visible as minimized tab
-    liveOutages: true       // Live outage SSE layer
+    liveOutages: true,      // Live outage SSE layer
+    aiCascadeGlow: true     // AI cascade-risk glow overlay (violet ScatterplotLayer)
   });
   const [layersPanelExpanded, setLayersPanelExpanded] = useState(true);
   const [spatialPanelExpanded, setSpatialPanelExpanded] = useState(true);
@@ -4711,6 +4712,23 @@ function App() {
 
     // Live outage animated markers (SSE + polling)
     ...outageLayers,
+
+    // AI cascade-risk glow — violet ScatterplotLayer highlighting high-risk nodes from GCN model
+    ...(layersVisible.aiCascadeGlow && cascadeControls.state.highRiskNodes.length > 0 ? [
+      new ScatterplotLayer({
+        id: 'ai-cascade-glow',
+        data: cascadeControls.state.highRiskNodes.filter(n => n.lat != null && n.lon != null),
+        getPosition: (n: CascadeNode) => [n.lon!, n.lat!],
+        getRadius: (n: CascadeNode) => 40 + (n.criticality_score ?? n.cascade_risk ?? 0.5) * 80,
+        getFillColor: [139, 92, 246, 80],  // violet with transparency
+        getLineColor: [139, 92, 246, 180],
+        lineWidthMinPixels: 1,
+        stroked: true,
+        filled: true,
+        radiusUnits: 'meters',
+        pickable: false,
+      })
+    ] : []),
 
     // ZOOM-ADAPTIVE NETWORK TOPOLOGY: Three-tier hierarchical visualization
     // Metro view (<9): Service area polygons | Neighborhood (9-11.5): Distribution feeders | Street (>11.5): Full network
@@ -9740,6 +9758,32 @@ function App() {
                               {selectedAsset.latitude.toFixed(6)}, {selectedAsset.longitude.toFixed(6)}
                             </Typography>
                           </Box>
+                        )}
+
+                        {/* Ask Grid Intelligence — deep-link button with pre-filled risk context */}
+                        {selectedAsset.type !== 'aggregate' && (selectedAsset.risk_score != null || selectedAsset.risk_level) && (
+                          <Button
+                            fullWidth
+                            size="small"
+                            variant="outlined"
+                            startIcon={<AutoAwesome sx={{ fontSize: 14 }} />}
+                            onClick={() => {
+                              const riskVal = selectedAsset.risk_score != null
+                                ? `risk score ${(selectedAsset.risk_score as number).toFixed(2)}`
+                                : `risk level ${selectedAsset.risk_level}`;
+                              const query = `Analyze ${selectedAsset.type} ${selectedAsset.name || selectedAsset.id} with ${riskVal}. What are the key risk factors and recommended actions?`;
+                              window.dispatchEvent(new CustomEvent('fluxAgentQuery', { detail: { query } }));
+                            }}
+                            sx={{
+                              borderColor: 'rgba(139, 92, 246, 0.4)',
+                              color: '#8B5CF6',
+                              fontSize: 11,
+                              py: 0.5,
+                              '&:hover': { borderColor: '#8B5CF6', bgcolor: 'rgba(139, 92, 246, 0.08)' }
+                            }}
+                          >
+                            Ask Grid Intelligence
+                          </Button>
                         )}
 
                         {/* Connected Assets Section - Show connected grid infrastructure */}

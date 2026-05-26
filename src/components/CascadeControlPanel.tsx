@@ -1615,6 +1615,20 @@ function MitigationActionsCompact({
     );
   }
 
+  // =============================================================================
+  // SEVERITY COLOR TAXONOMY — 4-tier economic-impact severity system
+  // These colors reflect economic loss bands, NOT cascade node criticality scores.
+  // The cascade node criticality mapping (CRITICAL/HIGH/MEDIUM/LOW at line ~1276)
+  // is a separate concern. Here:
+  //   EMERGENCY = red   (#EF4444) — top tier; confirmed to fire in production data
+  //                                 (see server_fastapi.py:6467 where EMERGENCY is
+  //                                 emitted when total_economic_impact > $50M)
+  //   CRITICAL  = orange (#F97316) — second tier; major infrastructure at risk
+  //   HIGH      = amber  (#FBBF24) — third tier; significant customer impact
+  //   MODERATE  = green  (#22C55E) — base tier; manageable outage scenario
+  // DO NOT remap to standard MUI severity colors or collapse EMERGENCY/CRITICAL
+  // into one tier — the split represents distinct economic loss thresholds.
+  // =============================================================================
   const severityColors: Record<string, string> = {
     'EMERGENCY': '#EF4444',
     'CRITICAL': '#F97316',

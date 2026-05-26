@@ -3,6 +3,17 @@
  * Centralized types for the chat/agent interface
  */
 
+/** Trace of a single Cortex Agent tool invocation (B3 — tool-call trace) */
+export interface ToolCallTrace {
+  id: string;
+  toolName: string;
+  args: unknown;
+  startedAt: number;     // Date.now()
+  completedAt: number | null;
+  latencyMs: number | null;
+  resultPreview: string | null;
+}
+
 export interface Message {
   id: string;
   role: 'user' | 'assistant';
@@ -20,6 +31,8 @@ export interface Message {
   requestId?: string;
   feedback?: 'positive' | 'negative' | null;
   feedbackMessage?: string;
+  /** Tool-call traces collected from response.tool_use.start/end SSE events */
+  toolCalls?: ToolCallTrace[];
 }
 
 export interface TableData {

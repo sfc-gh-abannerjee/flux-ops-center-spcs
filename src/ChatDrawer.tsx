@@ -69,8 +69,9 @@ import { LAYOUT } from './layoutConstants';
 import { logger } from './utils/logger';
 import { VegaEmbed } from 'react-vega';
 import { Highlight, themes } from 'prism-react-renderer';
-import type { Message, TableData, Citation, ChatDrawerProps, DockedPanelSize, DOCK_PANEL_DIMENSIONS } from './chat/types';
+import type { Message, TableData, Citation, ChatDrawerProps, DockedPanelSize, DOCK_PANEL_DIMENSIONS, ToolCallTrace } from './chat/types';
 import { SUGGESTED_PROMPTS, useSessionStorage } from './chat';
+import { logAICall, AI_ACCENT, AI_ACCENT_RGBA, AISurface, AIBadge } from './components/ai';
 import FluxLogo from './FluxLogo';
 
 // Service-specific icon components using official Snowflake icons
@@ -307,6 +308,23 @@ export default function ChatDrawer({
     }
   }, [open, messages.length]);
 
+  // B6: Listen for fluxAgentQuery events dispatched by "Ask Grid Intelligence" buttons
+  useEffect(() => {
+    const handleFluxQuery = (e: Event) => {
+      const query = (e as CustomEvent<{ query: string }>).detail?.query;
+      if (!query) return;
+      // Expand chat if minimized
+      if (isDocked && dockedSize === 'minimized') {
+        setDockSize('compact');
+      }
+      setInputValue(query);
+      // Submit after a short delay to allow panel to render
+      setTimeout(() => handleSend(query), 150);
+    };
+    window.addEventListener('fluxAgentQuery', handleFluxQuery);
+    return () => window.removeEventListener('fluxAgentQuery', handleFluxQuery);
+  }, [isDocked, dockedSize]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const generateId = () => Math.random().toString(36).substr(2, 9);
 
   const updateLastMessage = (messages: Message[], updates: Partial<Message>) => {
@@ -316,11 +334,12 @@ export default function ChatDrawer({
       newMessages[newMessages.length - 1] = {
         ...existing,
         ...updates,
-        table: updates.table ?? existing.table,
-        chart: updates.chart ?? existing.chart,
-        sqlQuery: updates.sqlQuery ?? existing.sqlQuery,
-        thinking: updates.thinking ?? existing.thinking,
-        requestId: updates.requestId ?? existing.requestId
+      table: updates.table ?? existing.table,
+      chart: updates.chart ?? existing.chart,
+      sqlQuery: updates.sqlQuery ?? existing.sqlQuery,
+      thinking: updates.thinking ?? existing.thinking,
+      requestId: updates.requestId ?? existing.requestId,
+      toolCalls: updates.toolCalls ?? existing.toolCalls,
       };
     } else {
       newMessages.push(updates as Message);
@@ -567,6 +586,55 @@ export default function ChatDrawer({
                       }
                     }
                     break;
+
+                  case 'response.tool_use.start': {
+                    // Tool invocation started — capture tool name + args
+                    const toolCallId = data.tool_use_id ?? `tool-${Date.now()}`;
+                    const newCall: ToolCallTrace = {
+                      id: toolCallId,
+                      toolName: data.name ?? 'unknown',
+                      args: data.input ?? {},
+                      startedAt: Date.now(),
+                      completedAt: null,
+                      latencyMs: null,
+                      resultPreview: null,
+                    };
+                    currentMessage.toolCalls = [...(currentMessage.toolCalls ?? []), newCall];
+                    logger.log('🔧 Tool use start:', data.name, toolCallId);
+                    setMessages(prev => updateLastMessage(prev, { ...currentMessage }));
+                    break;
+                  }
+
+                  case 'response.tool_use.end': {
+                    // Tool invocation completed — update trace with latency + result preview
+                    const endId = data.tool_use_id;
+                    if (currentMessage.toolCalls) {
+                      const idx = currentMessage.toolCalls.findIndex(t => t.id === endId);
+                      if (idx !== -1) {
+                        const startedAt = currentMessage.toolCalls[idx].startedAt;
+                        const completedAt = Date.now();
+                        const latencyMs = completedAt - startedAt;
+                        const resultPreview = data.output != null
+                          ? JSON.stringify(data.output).slice(0, 200)
+                          : null;
+                        currentMessage.toolCalls = currentMessage.toolCalls.map((t, i) =>
+                          i === idx ? { ...t, completedAt, latencyMs, resultPreview } : t
+                        );
+                        // Persist to AI Ops Log for P3-C drawer
+                        logAICall({
+                          model: 'Cortex Agent',
+                          endpoint: currentMessage.toolCalls[idx].toolName,
+                          latencyMs,
+                          status: 'success',
+                          args: currentMessage.toolCalls[idx].args,
+                          result: data.output,
+                        });
+                        logger.log('🔧 Tool use end:', endId, `${latencyMs}ms`);
+                      }
+                    }
+                    setMessages(prev => updateLastMessage(prev, { ...currentMessage }));
+                    break;
+                  }
 
                   case 'request_id':
                     if (data.request_id) {
@@ -1755,6 +1823,60 @@ function MessageBubble({ message, onFeedback }: { message: Message; onFeedback?:
         )}
 
         <FormattedMarkdown>{message.content}</FormattedMarkdown>
+
+        {/* B2: Streaming cursor — blinks while response is streaming */}
+        {message.status === 'streaming' && (
+          <Box
+            component="span"
+            sx={{
+              display: 'inline-block',
+              width: 8,
+              height: 14,
+              ml: 0.25,
+              bgcolor: AI_ACCENT,
+              verticalAlign: 'text-bottom',
+              '@keyframes blink': {
+                '0%, 100%': { opacity: 1 },
+                '50%': { opacity: 0 },
+              },
+              animation: 'blink 1s step-end infinite',
+            }}
+          />
+        )}
+
+        {/* B3: Tool-call trace chips — rendered when agent invokes tools */}
+        {message.toolCalls && message.toolCalls.length > 0 && (
+          <AISurface
+            headerChips={<AIBadge variant="cortex" />}
+            sx={{ mt: 1, p: 1 }}
+          >
+            <Stack spacing={0.5}>
+              {message.toolCalls.map(tc => (
+                <Box key={tc.id} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+                  <Chip
+                    size="small"
+                    label={tc.toolName}
+                    sx={{
+                      fontSize: 11,
+                      height: 22,
+                      bgcolor: AI_ACCENT_RGBA(0.12),
+                      color: AI_ACCENT,
+                      border: `1px solid ${AI_ACCENT_RGBA(0.25)}`,
+                    }}
+                  />
+                  {tc.latencyMs != null && (
+                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>
+                      {tc.latencyMs}ms
+                    </Typography>
+                  )}
+                  {tc.completedAt == null && (
+                    <CircularProgress size={10} sx={{ color: AI_ACCENT }} />
+                  )}
+                </Box>
+              ))}
+            </Stack>
+          </AISurface>
+        )}
 
         {message.sqlQuery && (
           <Box sx={{ mt: 1.5 }}>

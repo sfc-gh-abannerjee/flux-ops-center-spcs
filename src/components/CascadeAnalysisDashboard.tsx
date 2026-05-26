@@ -64,6 +64,7 @@ import {
   PriorityHigh,
 } from '@mui/icons-material';
 import type { CascadeScenario, CascadeResult, CascadeNode, CascadeWaveBreakdown } from '../types';
+import { AISurface, AIBadge, AIValue } from './ai';
 
 // Regional cascade risk aggregation
 interface RegionalCascadeRisk {
@@ -1617,6 +1618,20 @@ export function CascadeAnalysisDashboard({
   const [customLoadMultiplier, setCustomLoadMultiplier] = useState(1.0);
   const [customFailureThreshold, setCustomFailureThreshold] = useState(0.65);
   const [showAdvancedControls, setShowAdvancedControls] = useState(false);
+
+  // B5: ML metadata from /api/cascade/ml-metadata — replaces hardcoded description values
+  const [mlMeta, setMlMeta] = useState<{
+    accuracy?: number;
+    model_version?: string;
+    trained_at?: string;
+    algorithm?: string;
+  } | null>(null);
+  useEffect(() => {
+    fetch('/api/cascade/ml-metadata')
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (data) setMlMeta(data); })
+      .catch(() => { /* endpoint may not exist yet — silently ignore */ });
+  }, []);
   
   // Update selectedScenario when scenarios are loaded from API
   // This handles the case where API scenario names differ from initial defaults
@@ -1697,14 +1712,50 @@ export function CascadeAnalysisDashboard({
       {/* Header - simpler when embedded */}
       {!isEmbedded && (
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Box>
+          <Box sx={{ flex: 1 }}>
             <Typography variant="h4" sx={{ color: '#FF6B6B', fontWeight: 300, display: 'flex', alignItems: 'center', gap: 2 }}>
               <Timeline sx={{ fontSize: 36 }} />
               Cascade Failure Analysis
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              ML-powered cascade propagation simulation using NetworkX graph centrality analysis
-            </Typography>
+            {/* B5: AISurface wrapping ML provenance — fetches /api/cascade/ml-metadata */}
+            <AISurface
+              headerChips={<AIBadge variant="gcn" />}
+              provenance={
+                <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>
+                  GCN cascade model
+                  {mlMeta?.model_version && ` · v${mlMeta.model_version}`}
+                  {mlMeta?.trained_at && ` · trained ${new Date(mlMeta.trained_at).toLocaleDateString()}`}
+                </Typography>
+              }
+              sx={{ mt: 1, p: 1 }}
+            >
+              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                <Typography variant="body2" color="text.secondary">
+                  ML-powered cascade propagation simulation ·
+                </Typography>
+                {mlMeta?.accuracy != null ? (
+                  <AIValue tooltip={{
+                    model: 'GCN cascade model',
+                    source: '/api/cascade/ml-metadata',
+                    lastUpdated: mlMeta.trained_at ?? new Date().toISOString(),
+                    accuracy: `${(mlMeta.accuracy * 100).toFixed(1)}% (GCN cascade model)`,
+                  }}>
+                    <Typography variant="body2" component="span" color="text.secondary">
+                      {(mlMeta.accuracy * 100).toFixed(1)}% accuracy
+                    </Typography>
+                  </AIValue>
+                ) : (
+                  <Typography variant="body2" color="text.secondary">
+                    NetworkX graph centrality analysis
+                  </Typography>
+                )}
+                {mlMeta?.algorithm && (
+                  <Typography variant="body2" color="text.secondary">
+                    · {mlMeta.algorithm}
+                  </Typography>
+                )}
+              </Stack>
+            </AISurface>
           </Box>
           <Stack direction="row" spacing={2}>
             <Button
