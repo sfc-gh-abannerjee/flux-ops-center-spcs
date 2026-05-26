@@ -2206,15 +2206,21 @@ async def get_circuit_metadata(
 
 @app.get("/api/outages/active", tags=["Outages & Work Orders"])
 async def get_active_outages(
-    status: str = Query("IN_PROGRESS"),
+    status: str = Query("ACTIVE"),
     priority: Optional[str] = Query(None)
 ):
+    # OUTAGE_RESTORATION_TRACKER actual columns: OUTAGE_ID, CIRCUIT_ID, SUBSTATION_ID,
+    # OUTAGE_START_TIME, OUTAGE_END_TIME, STATUS, CAUSE, AFFECTED_CUSTOMERS,
+    # AFFECTED_TRANSFORMERS, CREW_ASSIGNED, ESTIMATED_RESTORATION, ACTUAL_RESTORATION,
+    # OUTAGE_DURATION_MINUTES, NOTES, CREATED_AT, UPDATED_AT
+    # (no severity_level, lat/lon, or many enriched columns — NULL-fill for API compat)
     if postgres_pool:
         try:
             async with postgres_pool.acquire() as conn:
+                # Postgres doesn't have outage_restoration_tracker — will fall through
                 where_clauses = [f"restoration_status = $1"]
                 params = [status]
-                
+
                 if priority:
                     if priority.upper() == 'HIGH':
                         where_clauses.append("severity_level > 500")
@@ -2222,11 +2228,11 @@ async def get_active_outages(
                         where_clauses.append("severity_level BETWEEN 100 AND 500")
                     elif priority.upper() == 'LOW':
                         where_clauses.append("severity_level < 100")
-                
+
                 where_sql = f"WHERE {' AND '.join(where_clauses)}"
-                
+
                 query = f"""
-                    SELECT 
+                    SELECT
                         outage_id, outage_start_timestamp, outage_cause,
                         severity_level, restoration_status, affected_customers_count,
                         outage_center_lat, outage_center_lon,
@@ -2240,57 +2246,50 @@ async def get_active_outages(
                     {where_sql}
                     ORDER BY severity_level DESC, outage_start_timestamp DESC
                 """
-                
+
                 rows = await conn.fetch(query, *params)
                 results = [dict(row) for row in rows]
-                
+
                 logger.info(f"Postgres: Fetched {len(results)} active outages")
                 return results
-        
+
         except Exception as e:
             logger.info(f"Postgres failed, falling back to Snowflake: {e}")
-    
+
     def _fetch_outages():
         conn = get_snowflake_connection()
         cursor = conn.cursor()
-        
-        where_clauses = [f"RESTORATION_STATUS = '{status}'"]
-        
-        if priority:
-            if priority.upper() == 'HIGH':
-                where_clauses.append("SEVERITY_LEVEL > 500")
-            elif priority.upper() == 'MEDIUM':
-                where_clauses.append("SEVERITY_LEVEL BETWEEN 100 AND 500")
-            elif priority.upper() == 'LOW':
-                where_clauses.append("SEVERITY_LEVEL < 100")
-        
+
+        # Use actual column names from OUTAGE_RESTORATION_TRACKER view
+        where_clauses = [f"STATUS = '{status}'"]
+
         where_sql = f"WHERE {' AND '.join(where_clauses)}"
-        
+
         query = f"""
-            SELECT 
-                OUTAGE_ID as outage_id,
-                OUTAGE_START_TIMESTAMP as outage_start_timestamp,
-                OUTAGE_CAUSE as outage_cause,
-                SEVERITY_LEVEL as severity_level,
-                RESTORATION_STATUS as restoration_status,
-                AFFECTED_CUSTOMERS_COUNT as affected_customers_count,
-                OUTAGE_CENTER_LAT as outage_center_lat,
-                OUTAGE_CENTER_LON as outage_center_lon,
-                AFFECTED_POLES as affected_poles,
-                AFFECTED_TRANSFORMERS as affected_transformers,
-                ESTIMATED_DURATION_HOURS as estimated_duration_hours,
-                ESTIMATED_RESTORATION_TIME as estimated_restoration_time,
-                ASSIGNED_CREW_COUNT as assigned_crew_count,
-                REPORTABLE_TO_PUC as reportable_to_puc,
-                CONFIDENCE_SCORE as confidence_score,
-                WEATHER_IMPACT_FACTOR as weather_impact_factor,
-                SAIDI_MINUTES_ACCUMULATED as saidi_minutes_accumulated,
-                CUSTOMER_PRIORITY_SCORE as customer_priority_score,
-                EQUIPMENT_DAMAGE_SEVERITY as equipment_damage_severity,
-                LAST_UPDATED_TIMESTAMP as last_updated_timestamp
+            SELECT
+                OUTAGE_ID                              as outage_id,
+                OUTAGE_START_TIME                      as outage_start_timestamp,
+                CAUSE                                  as outage_cause,
+                NULL::NUMBER                           as severity_level,
+                STATUS                                 as restoration_status,
+                AFFECTED_CUSTOMERS                     as affected_customers_count,
+                NULL::FLOAT                            as outage_center_lat,
+                NULL::FLOAT                            as outage_center_lon,
+                NULL::NUMBER                           as affected_poles,
+                AFFECTED_TRANSFORMERS                  as affected_transformers,
+                OUTAGE_DURATION_MINUTES                as estimated_duration_hours,
+                ESTIMATED_RESTORATION                  as estimated_restoration_time,
+                CREW_ASSIGNED                          as assigned_crew_count,
+                NULL::BOOLEAN                          as reportable_to_puc,
+                NULL::FLOAT                            as confidence_score,
+                NULL::FLOAT                            as weather_impact_factor,
+                NULL::FLOAT                            as saidi_minutes_accumulated,
+                NULL::FLOAT                            as customer_priority_score,
+                NULL::VARCHAR                          as equipment_damage_severity,
+                UPDATED_AT                             as last_updated_timestamp
             FROM {DB}.PRODUCTION.OUTAGE_RESTORATION_TRACKER
             {where_sql}
-            ORDER BY SEVERITY_LEVEL DESC, OUTAGE_START_TIMESTAMP DESC
+            ORDER BY OUTAGE_START_TIME DESC
         """
         
         cursor.execute(query)
