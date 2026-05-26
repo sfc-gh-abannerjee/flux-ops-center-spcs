@@ -6,7 +6,7 @@ This script deploys the registered ML model to Snowpark Container Services
 for scalable, production-grade real-time inference.
 
 Usage:
-    SNOWFLAKE_CONNECTION_NAME=cpe_demo_CLI python deploy_inference_service.py
+    SNOWFLAKE_CONNECTION_NAME=se_demo python deploy_inference_service.py
 """
 
 import os
@@ -14,7 +14,7 @@ from snowflake.snowpark import Session
 from snowflake.ml.registry import Registry
 
 # Configuration
-CONNECTION_NAME = os.getenv("SNOWFLAKE_CONNECTION_NAME", "cpe_demo_CLI")
+CONNECTION_NAME = os.getenv("SNOWFLAKE_CONNECTION_NAME", "se_demo")
 MODEL_DATABASE = os.getenv("SNOWFLAKE_DATABASE", "FLUX_DB")
 MODEL_SCHEMA = "ML_DEMO"
 MODEL_NAME = "TRANSFORMER_FAILURE_PREDICTOR"

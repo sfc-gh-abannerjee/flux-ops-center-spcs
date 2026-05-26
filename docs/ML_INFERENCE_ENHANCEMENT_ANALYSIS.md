@@ -262,7 +262,7 @@ from snowflake.snowpark import Session
 def compute_full_hierarchy_centrality():
     """Compute centrality for ALL node types: SUB, XFMR, POLE, METER"""
     
-    session = Session.builder.config("connection_name", "cpe_demo_CLI").create()
+    session = Session.builder.config("connection_name", "se_demo").create()
     
     # Load full topology
     nodes_df = session.sql("""

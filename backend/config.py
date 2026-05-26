@@ -7,7 +7,7 @@ across different deployment environments.
 Environment Variables:
     SNOWFLAKE_DATABASE: Target database name (default: FLUX_DB)
     SNOWFLAKE_WAREHOUSE: Compute warehouse (default: FLUX_WH)
-    SNOWFLAKE_CONNECTION: Connection name for CLI tools (default: cpe_demo_CLI)
+    SNOWFLAKE_CONNECTION: Connection name for CLI tools (default: se_demo)
     
 Usage:
     from config import DB, WAREHOUSE, get_table_path
@@ -34,7 +34,7 @@ DB = os.getenv("SNOWFLAKE_DATABASE", "FLUX_DB")
 WAREHOUSE = os.getenv("SNOWFLAKE_WAREHOUSE", "FLUX_WH")
 
 # Connection name for Snowflake CLI
-CONNECTION = os.getenv("SNOWFLAKE_CONNECTION", "cpe_demo_CLI")
+CONNECTION = os.getenv("SNOWFLAKE_CONNECTION", "se_demo")
 
 # =============================================================================
 # Schema Names

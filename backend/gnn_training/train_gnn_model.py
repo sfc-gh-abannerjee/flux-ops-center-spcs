@@ -57,7 +57,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import roc_auc_score, precision_recall_fscore_support, average_precision_score
 
 # Configuration
-CONNECTION_NAME = os.getenv("SNOWFLAKE_CONNECTION_NAME", "cpe_demo_CLI")
+CONNECTION_NAME = os.getenv("SNOWFLAKE_CONNECTION_NAME", "se_demo")
 DB = os.getenv("SNOWFLAKE_DATABASE", "FLUX_DB")
 SCHEMA_ML_DEMO = "ML_DEMO"
 SCHEMA_CASCADE = "CASCADE_ANALYSIS"

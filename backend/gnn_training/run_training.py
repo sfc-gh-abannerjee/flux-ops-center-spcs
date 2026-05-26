@@ -84,7 +84,7 @@ def create_snowflake_session():
     else:
         # Local development - use connection name
         print("Local environment, using connection name authentication")
-        connection_name = os.getenv("SNOWFLAKE_CONNECTION_NAME", "cpe_demo_CLI")
+        connection_name = os.getenv("SNOWFLAKE_CONNECTION_NAME", "se_demo")
         return Session.builder.config("connection_name", connection_name).create()
 
     return Session.builder.configs(connection_params).create()

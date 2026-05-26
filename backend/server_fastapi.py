@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     snowflake_database: str = os.getenv("SNOWFLAKE_DATABASE", "FLUX_DB")  # Override with SNOWFLAKE_DATABASE env var
     snowflake_schema: str = "APPLICATIONS"
     snowflake_warehouse: str = os.getenv("SNOWFLAKE_WAREHOUSE", "FLUX_WH")
-    snowflake_connection_name: str = os.getenv("SNOWFLAKE_CONNECTION", "cpe_demo_CLI")
+    snowflake_connection_name: str = os.getenv("SNOWFLAKE_CONNECTION", "se_demo")
     
     # Cortex Agent configuration - users must ensure this agent exists and is accessible
     # Format: DATABASE.SCHEMA.AGENT_NAME (the full path will be constructed from these)
