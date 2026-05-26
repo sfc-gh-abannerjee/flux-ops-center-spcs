@@ -97,6 +97,11 @@ DB = settings.snowflake_database
 postgres_pool: Optional[asyncpg.Pool] = None
 snowflake_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="snowflake")
 
+# SSE broadcast for live outage events
+outage_listen_conn: Optional[asyncpg.Connection] = None
+outage_sse_queues: set[asyncio.Queue] = set()
+_shutdown_event: asyncio.Event = asyncio.Event()
+
 
 @dataclass
 class CacheEntry:
@@ -437,8 +442,9 @@ snowflake_pool: Optional[SnowflakeConnectionPool] = None
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global postgres_pool, snowflake_pool
+    global postgres_pool, snowflake_pool, outage_listen_conn
     
+    _shutdown_event.clear()
     snowflake_pool = SnowflakeConnectionPool(pool_size=SNOWFLAKE_POOL_SIZE)
     logger.info(f"Snowflake connection pool initialized (size: {SNOWFLAKE_POOL_SIZE})")
     
@@ -463,9 +469,17 @@ async def lifespan(app: FastAPI):
         logger.info("   Falling back to Snowflake-only mode")
     
     asyncio.create_task(warm_cache_background())
+    if postgres_pool:
+        asyncio.create_task(_start_outage_listener())
     
     yield
     
+    _shutdown_event.set()
+    if outage_listen_conn:
+        try:
+            await outage_listen_conn.close()
+        except Exception:
+            pass
     if postgres_pool:
         await postgres_pool.close()
     if snowflake_pool:
@@ -674,6 +688,55 @@ async def warm_spatial_cache_background():
     
     except Exception as e:
         logger.warning(f"Spatial cache preload failed: {e}")
+
+
+async def _on_outage_notify(conn, pid, channel, payload):
+    """asyncpg NOTIFY callback — broadcast raw JSON payload to all SSE client queues."""
+    msg = f"data: {payload}\n\n"
+    for q in list(outage_sse_queues):
+        try:
+            q.put_nowait(msg)
+        except asyncio.QueueFull:
+            pass
+
+
+async def _start_outage_listener():
+    """Dedicated asyncpg LISTEN connection with exponential-backoff reconnect loop.
+    Must be a separate connection — pool connections get recycled and cannot hold
+    persistent LISTEN subscriptions. Reconnects automatically on any failure."""
+    global outage_listen_conn
+    if not settings.vite_postgres_host:
+        logger.info("Outage listener: postgres not configured, skipping.")
+        return
+    backoff = 1
+    while not _shutdown_event.is_set():
+        try:
+            outage_listen_conn = await asyncpg.connect(
+                host=settings.vite_postgres_host,
+                port=settings.vite_postgres_port,
+                database=settings.vite_postgres_database,
+                user=settings.vite_postgres_user,
+                password=settings.vite_postgres_password,
+                ssl='require',
+            )
+            await outage_listen_conn.add_listener('outages_chan', _on_outage_notify)
+            logger.info("LISTEN on 'outages_chan' established")
+            backoff = 1  # reset on successful connect
+            # Hold connection alive; sleep in short ticks so _shutdown_event is checked
+            while not _shutdown_event.is_set():
+                await asyncio.sleep(15)
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            logger.warning(f"Outage listener: {e}; reconnecting in {backoff}s")
+            try:
+                if outage_listen_conn and not outage_listen_conn.is_closed():
+                    await outage_listen_conn.close()
+            except Exception:
+                pass
+            outage_listen_conn = None
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, 30)
 
 
 TAGS_METADATA = [
@@ -2246,6 +2309,95 @@ async def get_active_outages(
     except Exception as e:
         logger.info(f"Error fetching active outages: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/outages/stream", tags=["Outages & Work Orders"])
+async def stream_outages(request: Request):
+    """SSE stream driven by asyncpg LISTEN on 'outages_chan'.
+    Path contains '/stream' so SelectiveGZipMiddleware bypasses compression —
+    required for chunked SSE delivery.
+    Nginx proxy_buffering is off for /api/ routes (Dockerfile).
+    Keepalive comment sent every 15s to prevent nginx proxy_read_timeout from
+    closing idle connections."""
+    q: asyncio.Queue = asyncio.Queue(maxsize=100)
+    outage_sse_queues.add(q)
+
+    async def generate():
+        try:
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    msg = await asyncio.wait_for(q.get(), timeout=15.0)
+                    yield msg
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"  # SSE comment — no-op for clients, resets nginx timeout
+        finally:
+            outage_sse_queues.discard(q)
+
+    return StreamingResponse(
+        generate(),
+        media_type='text/event-stream',
+        headers={
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'X-Accel-Buffering': 'no',
+            'Connection': 'keep-alive',
+            'Content-Encoding': 'identity',
+        }
+    )
+
+
+@app.get("/api/outages/open", tags=["Outages & Work Orders"])
+async def get_open_outages(
+    minutes: int = Query(120, description="Return outages from last N minutes"),
+    limit: int = Query(200)
+):
+    """Polling fallback — returns all non-RESOLVED outages from last N minutes."""
+    if not postgres_pool:
+        raise HTTPException(status_code=503, detail="Postgres unavailable")
+    async with postgres_pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT outage_id, status, cause, severity, latitude, longitude,
+                   substation_id, circuit_id, customers_affected,
+                   start_time, resolved_time, estimated_restoration_time, scenario
+            FROM public.outages
+            WHERE status != 'RESOLVED'
+              AND start_time > now() - make_interval(mins => $1)
+            ORDER BY start_time DESC
+            LIMIT $2
+            """,
+            minutes, limit
+        )
+        return [dict(r) for r in rows]
+
+
+class OutageEventRequest(BaseModel):
+    latitude: float
+    longitude: float
+    severity: str = "MEDIUM"
+    cause: str = "EQUIPMENT_FAILURE"
+    customers_affected: int = 100
+    substation_id: Optional[str] = None
+    scenario: Optional[str] = "manual"
+
+
+@app.post("/api/outages/event", tags=["Outages & Work Orders"])
+async def inject_outage_event(body: OutageEventRequest):
+    """Manual outage injection for demo control — bypasses simulator."""
+    if not postgres_pool:
+        raise HTTPException(status_code=503, detail="Postgres unavailable")
+    async with postgres_pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """INSERT INTO public.outages
+               (latitude, longitude, severity, cause, customers_affected,
+                substation_id, scenario, status)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, 'ACTIVE')
+               RETURNING outage_id""",
+            body.latitude, body.longitude, body.severity, body.cause,
+            body.customers_affected, body.substation_id, body.scenario
+        )
+        return {"outage_id": str(row['outage_id'])}
 
 
 @app.get("/api/work-orders/active", tags=["Outages & Work Orders"])
