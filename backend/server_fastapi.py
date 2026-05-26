@@ -2358,9 +2358,9 @@ async def get_open_outages(
     async with postgres_pool.acquire() as conn:
         rows = await conn.fetch(
             """
-            SELECT outage_id, status, cause, severity, latitude, longitude,
+            SELECT outage_id, status, cause, severity, lat, lon,
                    substation_id, circuit_id, customers_affected,
-                   start_time, resolved_time, estimated_restoration_time, scenario
+                   start_time, actual_resolution_time, predicted_resolution_time, scenario
             FROM public.outages
             WHERE status != 'RESOLVED'
               AND start_time > now() - make_interval(mins => $1)
@@ -2390,7 +2390,7 @@ async def inject_outage_event(body: OutageEventRequest):
     async with postgres_pool.acquire() as conn:
         row = await conn.fetchrow(
             """INSERT INTO public.outages
-               (latitude, longitude, severity, cause, customers_affected,
+               (lat, lon, severity, cause, customers_affected,
                 substation_id, scenario, status)
                VALUES ($1, $2, $3, $4, $5, $6, $7, 'ACTIVE')
                RETURNING outage_id""",
