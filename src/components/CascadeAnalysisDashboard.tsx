@@ -113,9 +113,9 @@ interface CascadeAnalysisDashboardProps {
   precomputedScenarios?: Array<{
     scenario_id: string;
     scenario_name: string;
-    patient_zero_name: string;
-    total_affected: number;
-    simulation_timestamp: string;
+    patient_zero: { node_id: string; node_name: string };
+    total_affected_nodes: number;
+    estimated_customers_affected: number;
   }>;
   onLoadPrecomputedCascade?: (scenarioId: string) => Promise<void>;
 }
