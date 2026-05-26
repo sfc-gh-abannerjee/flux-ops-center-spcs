@@ -11,7 +11,7 @@ import {
   ThemeProvider, createTheme, CssBaseline, Box, AppBar, Toolbar, Typography, 
   Tabs, Tab, Card, CardContent, Paper, Chip, Stack, IconButton, 
   Divider, alpha, Fade, Collapse, 
-  Button, LinearProgress, Tooltip, CircularProgress
+  Button, LinearProgress, Tooltip, CircularProgress, Drawer
 } from '@mui/material';
 import { 
   ElectricBolt, Assessment, Warning, Engineering, TrendingUp,
@@ -26,12 +26,13 @@ const ChatDrawer = lazy(() => import('./ChatDrawer'));
 import DraggableFab from './DraggableFab';
 import { LAYOUT } from './layoutConstants';
 import { logger } from './utils/logger';
-import { useWeatherLayers, useHeatmapLayers, usePowerLineGlowLayers, useCascadeLayers } from './hooks';
+import { useWeatherLayers, useHeatmapLayers, usePowerLineGlowLayers, useCascadeLayers, useLiveOutages, useOutageLiveLayer } from './hooks';
 import CascadeControlPanel from './components/CascadeControlPanel';
 import { CascadeAnalysisDashboard } from './components/CascadeAnalysisDashboard';
 import type { 
   Asset,
   SubstationStatus,
+  OutageEvent,
   WeatherData, 
   ServiceArea, 
   FeederConnection, 
@@ -705,6 +706,7 @@ function App() {
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
   const [selectedAssets, setSelectedAssets] = useState<Set<string>>(new Set());
   const [selectedAssetPosition, setSelectedAssetPosition] = useState<{ x: number; y: number } | null>(null);
+  const [selectedOutage, setSelectedOutage] = useState<OutageEvent | null>(null);
   const [animationFrame, setAnimationFrame] = useState(0);
   const [hoveredAsset, setHoveredAsset] = useState<Asset | null>(null);
   const [hoverPosition, setHoverPosition] = useState<{ x: number; y: number } | null>(null);
@@ -1209,7 +1211,8 @@ function App() {
     powerLines: false,
     vegetation: false,
     waterBodies: false,
-    cascadeAnalysis: true  // # Always enabled - panel is always visible as minimized tab
+    cascadeAnalysis: true,  // # Always enabled - panel is always visible as minimized tab
+    liveOutages: true       // Live outage SSE layer
   });
   const [layersPanelExpanded, setLayersPanelExpanded] = useState(true);
   const [spatialPanelExpanded, setSpatialPanelExpanded] = useState(true);
@@ -4675,6 +4678,15 @@ function App() {
     }
   });
 
+  // Live outage SSE + polling hook
+  const { liveOutages, activeCount: activeOutageCount, connectionMode: outageConnMode } =
+    useLiveOutages(layersVisible.liveOutages);
+  const outageLayers = useOutageLiveLayer({
+    outages: liveOutages,
+    animationTime: animationTimeRef.current,
+    visible: layersVisible.liveOutages,
+  });
+
   const layers = useMemo(() => [
     // =============================================================================
     // PRODUCTION PATTERN: Water bodies rendered via MapLibre interleaving (NOT here)
@@ -4696,6 +4708,9 @@ function App() {
 
     // Engineering: Cascade analysis layers (GridGuard integration)
     ...cascadeLayers,
+
+    // Live outage animated markers (SSE + polling)
+    ...outageLayers,
 
     // ZOOM-ADAPTIVE NETWORK TOPOLOGY: Three-tier hierarchical visualization
     // Metro view (<9): Service area polygons | Neighborhood (9-11.5): Distribution feeders | Street (>11.5): Full network
@@ -6439,6 +6454,7 @@ function App() {
     weatherLayers,
     heatmapLayers,
     powerLineGlowLayers,
+    outageLayers,
     // Remaining dependencies for layers still in this useMemo
     layersVisible,
     useClusteredView,
@@ -6610,6 +6626,33 @@ function App() {
               />
               
               <Box sx={{ width: 1, height: 24, bgcolor: 'rgba(107, 114, 128, 0.3)', mx: 0.5 }} />
+
+              {/* Live Outages badge */}
+              {activeOutageCount > 0 && (
+                <Chip
+                  icon={<Warning sx={{ fontSize: 16, color: '#EF4444' }} />}
+                  label={`Active Outages: ${activeOutageCount}`}
+                  size="small"
+                  sx={{
+                    fontWeight: 700,
+                    bgcolor: 'rgba(239, 68, 68, 0.12)',
+                    color: '#EF4444',
+                    border: '1px solid rgba(239, 68, 68, 0.4)',
+                    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.3)',
+                    backdropFilter: 'blur(8px)',
+                    animation: 'pulse 2s infinite',
+                    cursor: 'default',
+                  }}
+                />
+              )}
+              {/* Connection-mode dot: green=SSE, yellow=polling, gray=disconnected */}
+              <Box sx={{
+                width: 8, height: 8, borderRadius: '50%', flexShrink: 0,
+                bgcolor: outageConnMode === 'sse' ? '#22C55E'
+                  : outageConnMode === 'polling' ? '#FBBF24'
+                  : 'rgba(107,114,128,0.5)',
+                title: `Outage stream: ${outageConnMode}`,
+              }} />
               
               {/* Snowflake Badge */}
               <Chip 
@@ -6949,6 +6992,22 @@ function App() {
                         </IconButton>
                         <Typography variant="caption" sx={{ color: layersVisible.weather ? '#10B981' : 'rgba(255,255,255,0.5)', minWidth: 80 }}>
                           Weather
+                        </Typography>
+                      </Box>
+
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <IconButton
+                          size="small"
+                          onClick={() => setLayersVisible({...layersVisible, liveOutages: !layersVisible.liveOutages})}
+                          sx={{
+                            color: layersVisible.liveOutages ? '#EF4444' : 'rgba(255,255,255,0.3)',
+                            '&:hover': { bgcolor: 'rgba(239, 68, 68, 0.1)' }
+                          }}
+                        >
+                          <Warning sx={{ fontSize: 18 }} />
+                        </IconButton>
+                        <Typography variant="caption" sx={{ color: layersVisible.liveOutages ? '#EF4444' : 'rgba(255,255,255,0.5)', minWidth: 80 }}>
+                          Live Outages{activeOutageCount > 0 ? ` (${activeOutageCount})` : ''}
                         </Typography>
                       </Box>
                       
@@ -7462,6 +7521,10 @@ function App() {
                         // Click on empty space (no asset clicked) clears selection
                         setSelectedAsset(null);
                         setSelectedAssetPosition(null);
+                      }
+                      // Outage marker click — open detail drawer
+                      if (info.layer?.id === 'outage-markers') {
+                        setSelectedOutage(info.object as OutageEvent);
                       }
                       // Update click tracking
                       setLastClickTime(now);
@@ -11638,6 +11701,93 @@ function App() {
         />
 
         {/* Chat Drawer - Lazy loaded with Vega charting (~500KB) */}
+
+        {/* Outage Detail Drawer */}
+        <Drawer
+          anchor="right"
+          open={selectedOutage !== null}
+          onClose={() => setSelectedOutage(null)}
+          PaperProps={{
+            sx: {
+              width: 320,
+              bgcolor: '#1a1f2e',
+              borderLeft: '1px solid rgba(239,68,68,0.3)',
+              p: 2,
+              color: '#fff',
+            }
+          }}
+        >
+          {selectedOutage && (
+            <Box>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2}>
+                <Typography variant="h6" sx={{ fontSize: 14, fontWeight: 700, color: '#EF4444' }}>
+                  Outage Detail
+                </Typography>
+                <IconButton size="small" onClick={() => setSelectedOutage(null)} sx={{ color: 'rgba(255,255,255,0.5)' }}>
+                  <Close sx={{ fontSize: 16 }} />
+                </IconButton>
+              </Stack>
+              <Stack spacing={1.5}>
+                <Box>
+                  <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase' }}>Outage ID</Typography>
+                  <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: 11 }}>{selectedOutage.outage_id}</Typography>
+                </Box>
+                <Box>
+                  <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase' }}>Severity</Typography>
+                  <Chip
+                    label={selectedOutage.severity}
+                    size="small"
+                    sx={{
+                      display: 'block', width: 'fit-content', mt: 0.5, fontWeight: 700,
+                      bgcolor: selectedOutage.severity === 'CRITICAL' ? 'rgba(239,68,68,0.2)'
+                        : selectedOutage.severity === 'HIGH' ? 'rgba(249,115,22,0.2)'
+                        : selectedOutage.severity === 'MEDIUM' ? 'rgba(245,158,11,0.2)'
+                        : 'rgba(250,204,21,0.2)',
+                      color: selectedOutage.severity === 'CRITICAL' ? '#EF4444'
+                        : selectedOutage.severity === 'HIGH' ? '#F97316'
+                        : selectedOutage.severity === 'MEDIUM' ? '#F59E0B'
+                        : '#FACC15',
+                    }}
+                  />
+                </Box>
+                <Box>
+                  <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase' }}>Status</Typography>
+                  <Typography variant="body2">{selectedOutage.status}</Typography>
+                </Box>
+                <Box>
+                  <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase' }}>Cause</Typography>
+                  <Typography variant="body2">{selectedOutage.cause}</Typography>
+                </Box>
+                <Box>
+                  <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase' }}>Customers Affected</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700, color: '#FBBF24' }}>{selectedOutage.customers_affected.toLocaleString()}</Typography>
+                </Box>
+                {selectedOutage.circuit_id && (
+                  <Box>
+                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase' }}>Circuit ID</Typography>
+                    <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: 11 }}>{selectedOutage.circuit_id}</Typography>
+                  </Box>
+                )}
+                {selectedOutage.substation_id && (
+                  <Box>
+                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase' }}>Substation</Typography>
+                    <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: 11 }}>{selectedOutage.substation_id}</Typography>
+                  </Box>
+                )}
+                <Box>
+                  <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase' }}>Start Time</Typography>
+                  <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: 11 }}>{new Date(selectedOutage.start_time).toLocaleString()}</Typography>
+                </Box>
+                {selectedOutage.estimated_restoration_time && (
+                  <Box>
+                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase' }}>Est. Restoration</Typography>
+                    <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: 11 }}>{new Date(selectedOutage.estimated_restoration_time).toLocaleString()}</Typography>
+                  </Box>
+                )}
+              </Stack>
+            </Box>
+          )}
+        </Drawer>
         <Suspense fallback={
           <Box sx={{ 
             position: 'fixed', 

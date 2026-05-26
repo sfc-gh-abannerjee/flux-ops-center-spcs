@@ -34,3 +34,5 @@ export {
 export type { WeatherLayerProps, HeatmapLayerProps, PowerLineGlowProps } from './useLayers';
 
 export { useCascadeLayers } from './useCascadeLayers';
+
+export { useLiveOutages, useOutageLiveLayer } from './useOutageLiveLayer';

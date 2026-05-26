@@ -63,6 +63,26 @@ export interface SubstationStatus {
 }
 
 // ============================================================================
+// Live Outage Event Types
+// ============================================================================
+
+export interface OutageEvent {
+  outage_id: string;
+  status: 'ACTIVE' | 'INVESTIGATING' | 'RESOLVED';
+  cause: string;
+  severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+  latitude: number;
+  longitude: number;
+  substation_id: string | null;
+  circuit_id: string | null;
+  customers_affected: number;
+  start_time: string;           // ISO timestamp string from backend
+  resolved_time: string | null;
+  estimated_restoration_time: string | null;
+  scenario: string | null;
+}
+
+// ============================================================================
 // Spatial Object Types
 // ============================================================================
 
