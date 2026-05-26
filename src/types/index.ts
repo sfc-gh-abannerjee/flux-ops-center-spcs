@@ -68,17 +68,17 @@ export interface SubstationStatus {
 
 export interface OutageEvent {
   outage_id: string;
-  status: 'ACTIVE' | 'INVESTIGATING' | 'RESOLVED';
+  status: 'ACTIVE' | 'INVESTIGATING' | 'RESOLVED' | 'OPEN' | 'DISPATCHED' | 'RESTORED';
   cause: string;
   severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
-  latitude: number;
-  longitude: number;
+  lat: number;
+  lon: number;
   substation_id: string | null;
   circuit_id: string | null;
   customers_affected: number;
-  start_time: string;           // ISO timestamp string from backend
-  resolved_time: string | null;
-  estimated_restoration_time: string | null;
+  start_time: string;                   // ISO timestamp string from backend
+  actual_resolution_time: string | null;
+  predicted_resolution_time: string | null;
   scenario: string | null;
 }
 

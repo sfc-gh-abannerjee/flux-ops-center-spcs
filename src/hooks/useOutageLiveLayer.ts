@@ -175,7 +175,7 @@ export function useOutageLiveLayer({ outages, animationTime, visible }: OutageLa
     new ScatterplotLayer({
       id: 'outage-pulse-ring',
       data: active,
-      getPosition: (d: OutageEvent) => [d.longitude, d.latitude],
+      getPosition: (d: OutageEvent) => [d.lon, d.lat],
       getRadius: (d: OutageEvent) => (d.severity === 'CRITICAL' ? 2200 : 1600) * pulseScale,
       getFillColor: (d: OutageEvent) => {
         const c = SEVERITY_COLORS[d.severity] ?? SEVERITY_COLORS.MEDIUM;
@@ -189,7 +189,7 @@ export function useOutageLiveLayer({ outages, animationTime, visible }: OutageLa
     new ScatterplotLayer({
       id: 'outage-markers',
       data: active,
-      getPosition: (d: OutageEvent) => [d.longitude, d.latitude],
+      getPosition: (d: OutageEvent) => [d.lon, d.lat],
       getRadius: (d: OutageEvent) => d.severity === 'CRITICAL' ? 1800 : 1200,
       getFillColor: (d: OutageEvent) => SEVERITY_COLORS[d.severity] ?? SEVERITY_COLORS.MEDIUM,
       getLineColor: [255, 255, 255, 200] as [number, number, number, number],
@@ -202,7 +202,7 @@ export function useOutageLiveLayer({ outages, animationTime, visible }: OutageLa
     ...(resolving.length > 0 ? [new ScatterplotLayer({
       id: 'outage-resolving',
       data: resolving,
-      getPosition: (d: OutageEvent) => [d.longitude, d.latitude],
+      getPosition: (d: OutageEvent) => [d.lon, d.lat],
       getRadius: 1000,
       getFillColor: [100, 100, 100, 80] as [number, number, number, number],
       pickable: false,

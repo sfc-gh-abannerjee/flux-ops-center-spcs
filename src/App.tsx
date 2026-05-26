@@ -11778,10 +11778,10 @@ function App() {
                   <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase' }}>Start Time</Typography>
                   <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: 11 }}>{new Date(selectedOutage.start_time).toLocaleString()}</Typography>
                 </Box>
-                {selectedOutage.estimated_restoration_time && (
+                {selectedOutage.predicted_resolution_time && (
                   <Box>
                     <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase' }}>Est. Restoration</Typography>
-                    <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: 11 }}>{new Date(selectedOutage.estimated_restoration_time).toLocaleString()}</Typography>
+                    <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: 11 }}>{new Date(selectedOutage.predicted_resolution_time).toLocaleString()}</Typography>
                   </Box>
                 )}
               </Stack>

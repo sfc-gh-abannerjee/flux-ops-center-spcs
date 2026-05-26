@@ -181,7 +181,7 @@ async def resolve_outage(
     async with pool.acquire() as conn:  # type: ignore[union-attr]
         await conn.execute(
             "UPDATE public.outages "
-            "SET status='RESOLVED', resolved_time=now(), updated_at=now() "
+            "SET status='RESOLVED', actual_resolution_time=now(), updated_at=now() "
             "WHERE outage_id=$1",
             outage_id,
         )
