@@ -24,3 +24,22 @@ entities:
     artifacts:
       - transformer_failure_prediction.ipynb
       - requirements.txt
+
+  train_cascade_gcn:
+    type: notebook
+    identifier:
+      name: TRAIN_CASCADE_GCN
+      schema: ML_DEMO
+      database: FLUX_DB
+    query_warehouse: FLUX_WH
+    notebook_file: train_cascade_gcn.ipynb
+    # CPE_ML_JOBS_POOL: CPU_X64_S (4 vCPU, 16GB) — ML_DATA_SCIENCE_POOL does not exist
+    compute_pool: CPE_ML_JOBS_POOL
+    runtime_name: SYSTEM$BASIC_RUNTIME
+
+    # NOTE: External access configured via SQL post-deploy:
+    # ALTER NOTEBOOK FLUX_DB.ML_DEMO.TRAIN_CASCADE_GCN
+    #   SET EXTERNAL_ACCESS_INTEGRATIONS = (PYPI_ACCESS_INTEGRATION);
+
+    artifacts:
+      - train_cascade_gcn.ipynb
