@@ -325,6 +325,24 @@ export default function ChatDrawer({
     return () => window.removeEventListener('fluxAgentQuery', handleFluxQuery);
   }, [isDocked, dockedSize]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // C3: Proactive agent startup probe — gated on localStorage.demoAutoProbe === 'true' (default OFF).
+  // SE enables before demo: localStorage.setItem('demoAutoProbe', 'true') in DevTools.
+  // sessionStorage guard prevents re-fire on page reload within the same session.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const enabled = window.localStorage.getItem('demoAutoProbe') === 'true';
+    const fired = window.sessionStorage.getItem('demoAutoProbeFired') === 'true';
+    if (!enabled || fired) return;
+    window.sessionStorage.setItem('demoAutoProbeFired', 'true');
+    const timer = setTimeout(() => {
+      const query =
+        'Provide a brief operational status report for the grid: top risks, ' +
+        'active outages, and ML-flagged transformers needing attention.';
+      window.dispatchEvent(new CustomEvent('fluxAgentQuery', { detail: { query, autoProbe: true } }));
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, []); // run once on mount
+
   const generateId = () => Math.random().toString(36).substr(2, 9);
 
   const updateLastMessage = (messages: Message[], updates: Partial<Message>) => {

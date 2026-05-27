@@ -62,6 +62,7 @@ import {
   TrendingDown,
   CheckCircle,
   PriorityHigh,
+  AutoAwesome as AutoAwesomeIcon,
 } from '@mui/icons-material';
 import type { CascadeScenario, CascadeResult, CascadeNode, CascadeWaveBreakdown } from '../types';
 import { AISurface, AIBadge, AIValue } from './ai';
@@ -377,10 +378,18 @@ function HighRiskNodesTable({ highRiskNodes, isSideBySide = false }: { highRiskN
   return (
     <Card sx={{ bgcolor: 'rgba(239, 68, 68, 0.05)', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
       <CardContent sx={{ p: isSideBySide ? 1.5 : 2, '&:last-child': { pb: isSideBySide ? 1.5 : 2 } }}>
-        <Typography variant={isSideBySide ? 'subtitle2' : 'h6'} sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: isSideBySide ? 1.5 : 3, color: '#EF4444' }}>
+        <Typography variant={isSideBySide ? 'subtitle2' : 'h6'} sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: isSideBySide ? 1 : 1.5, color: '#EF4444' }}>
           <Warning sx={{ fontSize: isSideBySide ? 16 : 24 }} /> High-Risk Nodes {!isSideBySide && '(Patient Zero Candidates)'}
         </Typography>
-        
+
+        {/* C2: GCN provenance caption — per R.5 no fabricated ±10% intervals */}
+        {!isSideBySide && (
+          <Typography variant="caption" sx={{ color: 'rgba(148,163,184,0.6)', fontSize: 10, display: 'block', mb: 2, lineHeight: 1.5 }}>
+            Scores are GCN point estimates; ranking confidence reflected via centrality features
+            (avg_centrality_score from ml-metadata). Model: GCN v1.0 · Source: FLUX_DB.ML_DEMO.GNN_PREDICTIONS · 78.4% accuracy.
+          </Typography>
+        )}
+
         {highRiskNodes.length === 0 ? (
           <Alert severity="info" sx={{ bgcolor: 'rgba(59, 130, 246, 0.1)', '& .MuiAlert-message': { fontSize: isSideBySide ? '0.7rem' : '0.875rem' } }}>
             Click "Load ML Predictions" to identify high-risk nodes.
@@ -453,26 +462,36 @@ function HighRiskNodesTable({ highRiskNodes, isSideBySide = false }: { highRiskN
                             '& .MuiChip-label': { px: 0.5 }
                           }}
                         />
-                      ) : (
-                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1 }}>
-                          <Box sx={{ 
-                            width: 60, 
-                            height: 8, 
-                            bgcolor: alpha('#EF4444', 0.2),
-                            borderRadius: 1,
-                            overflow: 'hidden'
-                          }}>
+                        ) : (
+                          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1 }}>
+                            {/* C2: AIBadge for high-criticality nodes (GCN score > 0.7) */}
+                            {node.criticality_score > 0.7 && <AIBadge variant="gcn" />}
                             <Box sx={{ 
-                              width: `${node.criticality_score * 100}%`, 
-                              height: '100%', 
-                              bgcolor: node.criticality_score > 0.7 ? '#EF4444' : node.criticality_score > 0.4 ? '#FBBF24' : '#22C55E'
-                            }} />
+                              width: 60, 
+                              height: 8, 
+                              bgcolor: alpha('#EF4444', 0.2),
+                              borderRadius: 1,
+                              overflow: 'hidden'
+                            }}>
+                              <Box sx={{ 
+                                width: `${node.criticality_score * 100}%`, 
+                                height: '100%', 
+                                bgcolor: node.criticality_score > 0.7 ? '#EF4444' : node.criticality_score > 0.4 ? '#FBBF24' : '#22C55E'
+                              }} />
+                            </Box>
+                            {/* C2: AIValue wraps the score — GCN point estimate, no fabricated CI per R.5 */}
+                            <AIValue tooltip={{
+                              model: 'GCN v1.0 (Graph Convolutional Network)',
+                              source: 'FLUX_DB.ML_DEMO.GNN_PREDICTIONS',
+                              lastUpdated: new Date().toISOString(),
+                              accuracy: '78.4% (GCN cascade model)',
+                            }}>
+                              <Typography variant="body2" component="span" sx={{ minWidth: 40 }}>
+                                {(node.criticality_score * 100).toFixed(0)}%
+                              </Typography>
+                            </AIValue>
                           </Box>
-                          <Typography variant="body2" sx={{ minWidth: 40 }}>
-                            {(node.criticality_score * 100).toFixed(0)}%
-                          </Typography>
-                        </Box>
-                      )}
+                        )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -2243,6 +2262,38 @@ export function CascadeAnalysisDashboard({
               <InvestmentROIPanel highRiskNodes={highRiskNodes} cascadeResult={cascadeResult} />
             </Grid>
           </Grid>
+
+          {/* C4: Deep-link cascade results to Grid Intelligence agent — reuses B6 fluxAgentQuery bus */}
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 2 }}>
+            <Button
+              startIcon={<AutoAwesomeIcon sx={{ color: '#8B5CF6' }} />}
+              variant="outlined"
+              sx={{
+                color: '#8B5CF6',
+                borderColor: 'rgba(139, 92, 246, 0.5)',
+                '&:hover': { bgcolor: 'rgba(139, 92, 246, 0.08)', borderColor: '#8B5CF6' },
+              }}
+              onClick={() => {
+                const highRiskCount = highRiskNodes.filter(n => n.criticality_score > 0.7).length;
+                const topNodes = highRiskNodes
+                  .slice(0, 3)
+                  .map(n => n.node_name || n.node_id)
+                  .join(', ');
+                const rootNodeId =
+                  cascadeResult.patient_zero?.node_name ||
+                  cascadeResult.patient_zero?.node_id ||
+                  'unknown';
+                const summary =
+                  `Cascade analysis just identified ${highRiskCount} high-risk nodes ` +
+                  `(criticality > 0.7) starting from ${rootNodeId}. ` +
+                  `Top affected: ${topNodes || 'N/A'}. ` +
+                  `What's the recommended operational response?`;
+                window.dispatchEvent(new CustomEvent('fluxAgentQuery', { detail: { query: summary } }));
+              }}
+            >
+              Analyze with Grid Intelligence
+            </Button>
+          </Box>
         </>
       )}
 

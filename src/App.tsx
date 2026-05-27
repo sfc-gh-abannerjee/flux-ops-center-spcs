@@ -29,6 +29,8 @@ import { logger } from './utils/logger';
 import { useWeatherLayers, useHeatmapLayers, usePowerLineGlowLayers, useCascadeLayers, useLiveOutages, useOutageLiveLayer } from './hooks';
 import CascadeControlPanel from './components/CascadeControlPanel';
 import { CascadeAnalysisDashboard } from './components/CascadeAnalysisDashboard';
+import { MLPredictionsPanel } from './components/MLPredictionsPanel';
+import { AIOpsLogDrawer } from './components/AIOpsLogDrawer';
 import type { 
   Asset,
   SubstationStatus,
@@ -6742,6 +6744,7 @@ function App() {
             <Tab label="Asset Health" />
             <Tab label="AMI Analytics" />
             <Tab label="Outage Management" />
+            <Tab label="ML Predictions" icon={<AutoAwesome sx={{ fontSize: 14 }} />} iconPosition="start" />
           </Tabs>
         </AppBar>
 
@@ -11631,7 +11634,7 @@ function App() {
           {currentTab > 0 && (
             <Box sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', p: 4, gap: 3, overflow: 'auto' }}>
               <Typography variant="h4" sx={{ color: '#29B5E8', fontWeight: 300, mb: 1 }}>
-                {['Network Topology', 'Asset Health', 'AMI Analytics', 'Outage Management'][currentTab - 1]}
+                {['Network Topology', 'Asset Health', 'AMI Analytics', 'Outage Management', 'ML Predictions'][currentTab - 1]}
               </Typography>
               
               {/* Tab-specific layouts */}
@@ -11718,6 +11721,13 @@ function App() {
                     precomputedScenarios={cascadeControls.precomputedScenarios}
                     onLoadPrecomputedCascade={cascadeControls.loadPrecomputedCascade}
                   />
+                </Box>
+              )}
+
+              {/* Tab 5: ML Predictions — C1 MLPredictionsPanel */}
+              {currentTab === 5 && (
+                <Box sx={{ maxWidth: 900, mx: 'auto', width: '100%' }}>
+                  <MLPredictionsPanel />
                 </Box>
               )}
               
@@ -11866,6 +11876,9 @@ function App() {
             otherPanelSize={cascadeDockedSize}
           />
         </Suspense>
+
+        {/* T.3: AI Operations Log — floating pill + right-side drawer, globally visible on all tabs */}
+        <AIOpsLogDrawer />
 
       </Box>
     </ThemeProvider>
