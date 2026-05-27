@@ -185,13 +185,13 @@ export const AIOpsLogDrawer: React.FC = () => {
 
   return (
     <>
-      {/* Floating pill — fixed bottom-right, above docked tab bar */}
+      {/* Floating pill — fixed bottom-left, away from docked drawers at bottom-right */}
       <Box
         onClick={() => setDrawerOpen(true)}
         sx={{
           position: 'fixed',
-          bottom: 80,
-          right: 20,
+          bottom: 24,
+          left: 24,
           zIndex: 1300,
           display: 'flex',
           alignItems: 'center',

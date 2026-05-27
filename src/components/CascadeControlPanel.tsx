@@ -13,6 +13,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { MLPredictionsPanel } from './MLPredictionsPanel';
 import { createPortal } from 'react-dom';
 import {
   Box,
@@ -3670,6 +3671,7 @@ export function CascadeControlPanel({
                 <Tab label="ROI" icon={<AttachMoney sx={{ fontSize: 12 }} />} iconPosition="start" sx={{ color: '#8B5CF6' }} />
                 <Tab label="Actions" icon={<Shield sx={{ fontSize: 12 }} />} iconPosition="start" sx={{ color: '#F97316' }} />
                 <Tab label="Restore" icon={<RestartAlt sx={{ fontSize: 12 }} />} iconPosition="start" sx={{ color: '#22C55E' }} />
+                <Tab label="ML" icon={<AutoAwesome sx={{ fontSize: 12 }} />} iconPosition="start" sx={{ color: '#7C3AED' }} />
               </Tabs>
 
               {activeTab === 0 && <CompactFlowDiagram cascadeResult={cascadeResult} waveBreakdown={waveBreakdown} focusedWave={focusedWave} onFocusWave={onFocusWave} />}
@@ -3680,6 +3682,7 @@ export function CascadeControlPanel({
               {activeTab === 5 && <InvestmentROICompact highRiskNodes={highRiskNodes} cascadeResult={cascadeResult} isSideBySide={isDocked && dockedSize === 'expanded' && otherPanelDocked && otherPanelSize === 'expanded'} />}
               {activeTab === 6 && <MitigationActionsCompact playbookResponse={mitigationPlaybook} economicResponse={economicImpact} loading={actionableLoading.mitigation || actionableLoading.economic} />}
               {activeTab === 7 && <RestorationSequenceCompact sequenceResponse={restorationSequence} loading={actionableLoading.restoration} />}
+              {activeTab === 8 && <MLPredictionsPanel />}
               
               {/* Cortex AI Insights - available after simulation */}
               <CortexExplanationPanel cascadeResult={cascadeResult} visible={true} />

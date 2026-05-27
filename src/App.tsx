@@ -5027,6 +5027,44 @@ function App() {
 
     // INDIVIDUAL ASSETS - Full detail view (HIGH ZOOM ONLY)
     // CHUNKED LAYERS: Create one layer per batch to avoid GPU buffer regeneration
+
+    // SUBSTATION MARKERS — ScatterplotLayer visible at medium zoom (9+) before 3D PolygonLayer at zoom 10+
+    ...(layersVisible.substations && substationAssets.length > 0 && currentZoom >= 9 && currentZoom < ZOOM_THRESHOLD - 1.5 ? [
+      new ScatterplotLayer({
+        id: 'substations',
+        data: substationAssets,
+        getPosition: (d: Asset) => [d.longitude, d.latitude],
+        getRadius: 400,
+        radiusMinPixels: 8,
+        radiusMaxPixels: 20,
+        getFillColor: [0, 200, 255, 220],
+        stroked: true,
+        getLineColor: [255, 255, 255, 255],
+        getLineWidth: 2,
+        lineWidthMinPixels: 1,
+        pickable: true,
+        onClick: (info: DeckPickInfo) => {
+          if (info.object) {
+            setSelectedAsset(info.object);
+            setSelectedAssets(new Set([info.object.id]));
+            setSelectedAssetPosition(null);
+            setHoveredAsset(null);
+            setHoverPosition(null);
+            setClickPosition({ x: info.x, y: info.y });
+            setIsAssetCardSecondary(false);
+          }
+        },
+        onHover: (info: DeckPickInfo) => {
+          if (info.object && info.object.id !== selectedAsset?.id) {
+            setHoveredAsset(info.object);
+            setHoverPosition({ x: info.x, y: info.y });
+          } else {
+            setHoveredAsset(null);
+            setHoverPosition(null);
+          }
+        }
+      })] : []),
+
     ...(layersVisible.substations && currentZoom >= ZOOM_THRESHOLD - 1.5 ?
       batchesByType.flatMap(batch => 
         batch.substations.length > 0 ? [new PolygonLayer({
@@ -6745,7 +6783,6 @@ function App() {
             <Tab label="Asset Health" />
             <Tab label="AMI Analytics" />
             <Tab label="Outage Management" />
-            <Tab label="ML Predictions" icon={<AutoAwesome sx={{ fontSize: 14 }} />} iconPosition="start" />
           </Tabs>
         </AppBar>
 
@@ -11635,7 +11672,7 @@ function App() {
           {currentTab > 0 && (
             <Box sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', p: 4, gap: 3, overflow: 'auto' }}>
               <Typography variant="h4" sx={{ color: '#29B5E8', fontWeight: 300, mb: 1 }}>
-                {['Network Topology', 'Asset Health', 'AMI Analytics', 'Outage Management', 'ML Predictions'][currentTab - 1]}
+                {['Network Topology', 'Asset Health', 'AMI Analytics', 'Outage Management'][currentTab - 1]}
               </Typography>
               
               {/* Tab-specific layouts */}
@@ -11706,29 +11743,25 @@ function App() {
               )}
               
               {currentTab === 4 && (
-                // Outage Management - Full Cascade Analysis Dashboard
-                <Box sx={{ height: 'calc(100vh - 240px)', overflow: 'auto' }}>
-                  <CascadeAnalysisDashboard
-                    scenarios={cascadeControls.scenarios}
-                    cascadeResult={cascadeControls.state.cascadeResult}
-                    highRiskNodes={cascadeControls.state.highRiskNodes}
-                    isSimulating={cascadeControls.state.isSimulating}
-                    onSimulate={cascadeControls.simulateCascade}
-                    onClear={cascadeControls.clearCascade}
-                    onLoadHighRisk={cascadeControls.loadHighRiskNodes}
-                    onLoadPredictions={cascadeControls.loadRiskPredictions}
-                    visible={true}
-                    onToggleVisibility={() => {}}
-                    precomputedScenarios={cascadeControls.precomputedScenarios}
-                    onLoadPrecomputedCascade={cascadeControls.loadPrecomputedCascade}
-                  />
-                </Box>
-              )}
-
-              {/* Tab 5: ML Predictions — C1 MLPredictionsPanel */}
-              {currentTab === 5 && (
-                <Box sx={{ maxWidth: 900, mx: 'auto', width: '100%' }}>
+                // Outage Management - ML Predictions + Cascade Analysis Dashboard
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                   <MLPredictionsPanel />
+                  <Box sx={{ height: 'calc(100vh - 240px)', overflow: 'auto' }}>
+                    <CascadeAnalysisDashboard
+                      scenarios={cascadeControls.scenarios}
+                      cascadeResult={cascadeControls.state.cascadeResult}
+                      highRiskNodes={cascadeControls.state.highRiskNodes}
+                      isSimulating={cascadeControls.state.isSimulating}
+                      onSimulate={cascadeControls.simulateCascade}
+                      onClear={cascadeControls.clearCascade}
+                      onLoadHighRisk={cascadeControls.loadHighRiskNodes}
+                      onLoadPredictions={cascadeControls.loadRiskPredictions}
+                      visible={true}
+                      onToggleVisibility={() => {}}
+                      precomputedScenarios={cascadeControls.precomputedScenarios}
+                      onLoadPrecomputedCascade={cascadeControls.loadPrecomputedCascade}
+                    />
+                  </Box>
                 </Box>
               )}
               
