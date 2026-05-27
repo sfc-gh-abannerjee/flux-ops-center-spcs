@@ -31,6 +31,7 @@ import CascadeControlPanel from './components/CascadeControlPanel';
 import { CascadeAnalysisDashboard } from './components/CascadeAnalysisDashboard';
 import { MLPredictionsPanel } from './components/MLPredictionsPanel';
 import { AIOpsLogDrawer } from './components/AIOpsLogDrawer';
+import { AI_ACCENT, AI_ACCENT_RGBA } from './components/ai';
 import type { 
   Asset,
   SubstationStatus,
@@ -9746,7 +9747,7 @@ function App() {
                             {selectedAsset.type === 'substation' && selectedAsset.capacity_mva && (
                               <Stack direction="row" justifyContent="space-between" alignItems="center" mt={0.5}>
                                 <Typography variant="body2" color="text.secondary">Capacity</Typography>
-                                <Typography variant="body2" fontWeight={600} color="#8B5CF6">
+                                <Typography variant="body2" fontWeight={600} color={AI_ACCENT}>
                                   {selectedAsset.capacity_mva.toFixed(0)} MVA
                                 </Typography>
                               </Stack>
@@ -9770,19 +9771,19 @@ function App() {
                             size="small"
                             variant="outlined"
                             startIcon={<AutoAwesome sx={{ fontSize: 14 }} />}
-                            onClick={() => {
-                              const riskVal = selectedAsset.risk_score != null
-                                ? `risk score ${(selectedAsset.risk_score as number).toFixed(2)}`
+                              onClick={() => {
+                              const riskStr = selectedAsset.risk_score != null
+                                ? `risk score ${(selectedAsset.risk_score as number).toFixed(2)} out of 1.0 (high-risk threshold is 0.70)`
                                 : `risk level ${selectedAsset.risk_level}`;
-                              const query = `Analyze ${selectedAsset.type} ${selectedAsset.name || selectedAsset.id} with ${riskVal}. What are the key risk factors and recommended actions?`;
+                              const query = `Tell me about ${selectedAsset.type} ${selectedAsset.name || selectedAsset.id} which has a ${riskStr}. What's the recommended operational response?`;
                               window.dispatchEvent(new CustomEvent('fluxAgentQuery', { detail: { query } }));
                             }}
                             sx={{
-                              borderColor: 'rgba(139, 92, 246, 0.4)',
-                              color: '#8B5CF6',
+                              borderColor: AI_ACCENT_RGBA(0.4),
+                              color: AI_ACCENT,
                               fontSize: 11,
                               py: 0.5,
-                              '&:hover': { borderColor: '#8B5CF6', bgcolor: 'rgba(139, 92, 246, 0.08)' }
+                              '&:hover': { borderColor: AI_ACCENT, bgcolor: AI_ACCENT_RGBA(0.08) }
                             }}
                           >
                             Ask Grid Intelligence

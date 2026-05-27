@@ -65,7 +65,7 @@ import {
   AutoAwesome as AutoAwesomeIcon,
 } from '@mui/icons-material';
 import type { CascadeScenario, CascadeResult, CascadeNode, CascadeWaveBreakdown } from '../types';
-import { AISurface, AIBadge, AIValue } from './ai';
+import { AISurface, AIBadge, AIValue, AI_ACCENT, AI_ACCENT_RGBA } from './ai';
 
 // Regional cascade risk aggregation
 interface RegionalCascadeRisk {
@@ -2266,12 +2266,12 @@ export function CascadeAnalysisDashboard({
           {/* C4: Deep-link cascade results to Grid Intelligence agent — reuses B6 fluxAgentQuery bus */}
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 2 }}>
             <Button
-              startIcon={<AutoAwesomeIcon sx={{ color: '#8B5CF6' }} />}
+              startIcon={<AutoAwesomeIcon sx={{ color: AI_ACCENT }} />}
               variant="outlined"
               sx={{
-                color: '#8B5CF6',
-                borderColor: 'rgba(139, 92, 246, 0.5)',
-                '&:hover': { bgcolor: 'rgba(139, 92, 246, 0.08)', borderColor: '#8B5CF6' },
+                color: AI_ACCENT,
+                borderColor: AI_ACCENT_RGBA(0.5),
+                '&:hover': { bgcolor: AI_ACCENT_RGBA(0.08), borderColor: AI_ACCENT },
               }}
               onClick={() => {
                 const highRiskCount = highRiskNodes.filter(n => n.criticality_score > 0.7).length;
