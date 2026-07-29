@@ -40,7 +40,7 @@ USAGE:
     python sync_snowflake_to_postgres.py --table topology
 
 TABLES SYNCED:
-    - topology: Grid topology from FLUX_OPS_CENTER_TOPOLOGY
+    - topology: Grid topology from FLUX_OPS_CENTER_TOPOLOGY_NODES
     - vegetation: Vegetation risk from VEGETATION_RISK_ENHANCED
     - transformers: Transformer locations from TRANSFORMER_METADATA
 
@@ -98,13 +98,22 @@ def sync_topology(sf_conn, pg_conn, batch_size: int = 5000):
     """
     Sync topology connections from Snowflake to Postgres.
     
-    Source: FLUX_DB.PRODUCTION.FLUX_OPS_CENTER_TOPOLOGY
+    Source: FLUX_DB.APPLICATIONS.FLUX_OPS_CENTER_TOPOLOGY_NODES
     Target: topology_connections_cache
     """
     print("Syncing topology...")
     start_time = time.time()
     
     # Read from Snowflake
+    #
+    # 2026-07-29: this read FROM FLUX_OPS_CENTER_TOPOLOGY, which is EDGE-shaped
+    # (FROM_ASSET_ID / FROM_LATITUDE / TO_ASSET_ID / TO_LATITUDE ...). None of
+    # ASSET_ID, ASSET_TYPE, LATITUDE or LONGITUDE exist on it, so this query
+    # always failed and topology_connections_cache was never refreshed -- it sat
+    # as a stale CSV import. FLUX_OPS_CENTER_TOPOLOGY_NODES is the node-centric
+    # view built for exactly this sync and exposes precisely these 9 columns,
+    # which also match the target table. Same broken-column-contract class as the
+    # TOPOLOGY_FEEDERS bug; see scripts/99_validate_deployment.sql for the guard.
     sf_cursor = sf_conn.cursor()
     sf_cursor.execute("""
         SELECT 
@@ -117,7 +126,7 @@ def sync_topology(sf_conn, pg_conn, batch_size: int = 5000):
             LONGITUDE,
             STATUS,
             VOLTAGE_KV
-        FROM FLUX_OPS_CENTER_TOPOLOGY
+        FROM FLUX_OPS_CENTER_TOPOLOGY_NODES
         WHERE LATITUDE IS NOT NULL AND LONGITUDE IS NOT NULL
     """)
     
