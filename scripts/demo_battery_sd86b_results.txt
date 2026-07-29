@@ -1,0 +1,91 @@
+DEMO BATTERY sd86b — VERDICT: GREEN  (5/5 PASS)
+Date: 2026-05-26
+Agent: FLUX_DB.APPLICATIONS.GRID_INTELLIGENCE_AGENT
+========================================================================
+
+[Q1 — outage-by-cause] PASS
+  Question  : Show me outages from July 8 to July 15, 2024 grouped by cause
+  HTTP      : 200
+  Tools used: ['outage_id', 'transformer_id', 'outages', '"SYS_RELATIONSHIP_d91a06ea-ab74-4f58-a24f-1f1e0954dd0f"', 'avg_voltage', 'outage_count', 'load_factor_pct', 'status', 'transformer_count', 'customer_segment', 'outage_start_time', 'AVG_DURATION_MINUTES', 'total_customers_affected', '"SYS_RELATIONSHIP_9571572c-8827-42c8-ac31-9582f9bb4249"', 'customer_count', 'system_execute_sql', 'CAUSE', 'voltage', 'xfmr', 'cause', 'health_score', 'xfmr_load', 'TOTAL_DURATION_MINUTES', 'rated_kva', 'substation_id', 'load_kw', 'meter_count', 'TOTAL_CUSTOMERS_AFFECTED', 'avg_outage_duration', 'outage_duration_minutes', 'customer_id', 'avg_load_factor', 'load_hour', 'peak_load_factor', 'reading_timestamp', 'last_name', 'first_name', 'customers', 'ami', 'usage_kwh', 'city', 'avg_consumption', 'zip_code', 'total_consumption', 'OUTAGE_COUNT', 'grid_analyst', '"SYS_RELATIONSHIP_16d97eb3-127e-4255-8153-03907a7394a6"', 'meter_id', 'affected_customers', 'avg_health_score']
+  Notes     : Tool OK: {'grid_analyst'}
+  Response (first 600):
+     Greatage data grouped by cause for period July 8-15, 2024. This
+    period includes Hurricane Beryl which occurred July 8, 2024
+    according to the system context.  The results show: 1 WEATHER:
+    13,637 outages affecting 29,051 customers with average duration of
+    minutes (~) 2. TRANSFORMER_OVERLOAD: 1,132 outages affecting 2,370
+    customers with average duration of 19minutes 3. VEGETATION: 63
+    outages affecting 121 customers with average duration of 144 minutes
+    The weatherrelated outages dominated period ( makes sense given
+    Hurricane Beryl), with significantly longer durations than the other
+    causes prese
+
+[Q2 — substation-ranking] PASS
+  Question  : Which substations had the most outages last week of July 2024?
+  HTTP      : 200
+  Tools used: ['outage_id', 'transformer_id', 'outages', '"SYS_RELATIONSHIP_d91a06ea-ab74-4f58-a24f-1f1e0954dd0f"', 'avg_voltage', 'outage_count', 'load_factor_pct', 'status', 'transformer_count', 'customer_segment', 'outage_start_time', 'total_customers_affected', '"SYS_RELATIONSHIP_9571572c-8827-42c8-ac31-9582f9bb4249"', 'customer_count', 'system_execute_sql', 'voltage', 'xfmr', 'cause', 'health_score', 'xfmr_load', 'SUBSTATION_ID', 'rated_kva', 'substation_id', 'load_kw', 'meter_count', 'avg_outage_duration', 'outage_duration_minutes', 'customer_id', 'avg_load_factor', 'load_hour', 'peak_load_factor', 'reading_timestamp', 'last_name', 'first_name', 'customers', 'ami', 'usage_kwh', 'city', 'avg_consumption', 'zip_code', 'total_consumption', 'OUTAGE_COUNT', 'grid_analyst', '"SYS_RELATIONSHIP_16d97eb3-127e-4255-8153-03907a7394a6"', 'meter_id', 'affected_customers', 'avg_health_score']
+  Notes     : Tool OK: {'grid_analyst'}
+  Response (first 600):
+     The user is asking about substations with the most outages in the
+    last week of July 2024. The week of July 2024 would be July 24-31,
+    2024. I written executed query that:  1. Filtersages to
+    period2024-07-24 to 2024-08-01  week of July 2024) Joinsages to
+    transformers to get thestation_id 3. Counts distinct outage events
+    substation 4. Orders by outage count descending 5. Returns top 10
+    The results show:B-HOU-0044  most with 23 outages - SUB-HOU-0036 had
+    20 outages - SUB-HOU-0045 had 19 outages - And so on...  This week
+    of July 2024, which includes the aftermath of Hurricane Beryl (which
+    July 8,
+
+[Q3 — beryl-customers] PASS
+  Question  : How many customers were affected by the July 8 storm?
+  HTTP      : 200
+  Tools used: ['outage_id', 'transformer_id', 'outages', '"SYS_RELATIONSHIP_d91a06ea-ab74-4f58-a24f-1f1e0954dd0f"', 'avg_voltage', 'outage_count', 'load_factor_pct', 'status', 'transformer_count', 'customer_segment', 'outage_start_time', 'total_customers_affected', '"SYS_RELATIONSHIP_9571572c-8827-42c8-ac31-9582f9bb4249"', 'customer_count', 'system_execute_sql', 'voltage', 'xfmr', 'cause', 'health_score', 'xfmr_load', 'rated_kva', 'search_outages', 'substation_id', 'load_kw', 'meter_count', 'TOTAL_CUSTOMERS_AFFECTED', 'avg_outage_duration', 'NUMBER_OF_OUTAGES', 'outage_duration_minutes', 'customer_id', 'avg_load_factor', 'load_hour', 'peak_load_factor', 'reading_timestamp', 'customers', 'first_name', 'last_name', 'ami', 'usage_kwh', 'FIRST_OUTAGE_TIME', 'LAST_OUTAGE_TIME', 'city', 'avg_consumption', 'zip_code', 'total_consumption', 'grid_analyst', '"SYS_RELATIONSHIP_16d97eb3-127e-4255-8153-03907a7394a6"', 'meter_id', 'affected_customers', 'avg_health_score']
+  Notes     : Tool OK: {'grid_analyst', 'search_outages'} | Customer count > 1000: OK
+  Response (first 600):
+    OUT_BERYL_AUG_COASTAL_7575 WEATHER RESTORED on substation SUB-
+    HOU-0097 transformer XFMR-HOU-058034 Hurricane Beryl impact (Cat-1
+    landfall 07/08 ~04:00 CDT) â COASTAL band augmented
+    eventOUT_BERYL_AUG_COASTAL_75 WEATHER RESTORED on substation SUB-
+    HOU-0005 transformer XFMR-HOU-001072 Hurricane Beryl impact (Cat-1
+    landfall 07/08 ~04:00 CDT) â COASTAL band augmented
+    eventOUT_BERYL_AUG_COASTAL_7550 WEATHER RESTORED on substation SUB-
+    HOU-0078 transformer XFMR-HOU-057871-SPLIT-23712 Hurricane Beryl
+    impact (Cat-1 landfall 07/08 ~04:00 CDT) â COASTAL band augmented
+    eventOUT_BERYL_AUG_COASTAL_817
+
+[Q4 — vegetation-search] PASS
+  Question  : Find vegetation-related outages on circuit FEEDER-SUB-HOU-063-11
+  HTTP      : 200
+  Tools used: ['outage_id', 'STATUS', 'transformer_id', 'outages', '"SYS_RELATIONSHIP_d91a06ea-ab74-4f58-a24f-1f1e0954dd0f"', 'avg_voltage', 'outage_count', 'load_factor_pct', 'status', 'transformer_count', 'customer_segment', 'outage_start_time', 'OUTAGE_START_TIME', 'total_customers_affected', '"SYS_RELATIONSHIP_9571572c-8827-42c8-ac31-9582f9bb4249"', 'customer_count', 'system_execute_sql', 'CAUSE', 'voltage', 'xfmr', 'cause', 'health_score', 'xfmr_load', 'SUBSTATION_ID', 'rated_kva', 'search_outages', 'substation_id', 'load_kw', 'meter_count', 'OUTAGE_ID', 'AFFECTED_CUSTOMERS', 'avg_outage_duration', 'outage_duration_minutes', 'customer_id', 'avg_load_factor', 'load_hour', 'peak_load_factor', 'reading_timestamp', 'customers', 'first_name', 'last_name', 'ami', 'usage_kwh', 'city', 'avg_consumption', 'zip_code', 'total_consumption', 'TRANSFORMER_ID', 'OUTAGE_DURATION_MINUTES', 'grid_analyst', '"SYS_RELATIONSHIP_16d97eb3-127e-4255-8153-03907a7394a6"', 'meter_id', 'affected_customers', 'avg_health_score']
+  Notes     : Tool OK: {'search_outages'} | search_outages used: OK
+  Response (first 600):
+    OUT-VEG-BASE-004311 VEGETATION RESTORED on substation SUB-HOU-0092
+    transformer XFMR-HOU-048162-SPLIT-13397 Historical seed outage.
+    Cause: VEGETATIONOUT-VEG-000248 VEGETATION RESTORED on substation
+    SUB-HOU-0090 transformer XFMR-HOU-031894-SPLIT-01700 Historical seed
+    outage. Cause: VEGETATIONOUT-VEG-000065 VEGETATION RESTORED on
+    substation SUB-HOU-0078 transformer XFMR-HOU-034759 Historical seed
+    outage. Cause: VEGETATIONOUT-VEG-BASE-003113 VEGETATION RESTORED on
+    substation SUB-HOU-0012 transformer XFMR-HOU-010300 Historical seed
+    outage. Cause: VEGETATIONOUT-VEG-000188 VEGETATION RESTORED on subs
+
+[Q5 — beryl-consumption] PASS
+  Question  : What was the total kWh consumption during the Beryl outage period (July 8-15, 2024) compared to the prior week, by customer segment?
+  HTTP      : 200
+  Tools used: ['outage_id', 'transformer_id', 'outages', '"SYS_RELATIONSHIP_d91a06ea-ab74-4f58-a24f-1f1e0954dd0f"', 'avg_voltage', 'outage_count', 'load_factor_pct', 'status', 'transformer_count', 'customer_segment', 'outage_start_time', 'total_customers_affected', '"SYS_RELATIONSHIP_9571572c-8827-42c8-ac31-9582f9bb4249"', 'customer_count', 'system_execute_sql', 'voltage', 'xfmr', 'cause', 'health_score', 'xfmr_load', 'rated_kva', 'substation_id', 'load_kw', 'meter_count', 'avg_outage_duration', 'outage_duration_minutes', 'customer_id', 'avg_load_factor', 'load_hour', 'peak_load_factor', 'reading_timestamp', 'CUSTOMER_SEGMENT', 'last_name', 'first_name', 'customers', 'ami', 'usage_kwh', 'PCT_CHANGE', 'BERYL_PERIOD_KWH', 'city', 'avg_consumption', 'zip_code', 'PRIOR_WEEK_KWH', 'total_consumption', 'CHANGE_KWH', 'grid_analyst', '"SYS_RELATIONSHIP_16d97eb3-127e-4255-8153-03907a7394a6"', 'meter_id', 'affected_customers', 'avg_health_score']
+  Notes     : Tool OK: {'grid_analyst'}
+  Response (first 600):
+     The query successfully returned comparing energy consumption during
+    the Hurricane Beryl outage periodJuly 8-15, 2024) versus the prior
+    week (July 1-7, 2024) customer segment. findings: - All customer
+    segments exceptND_HEAVY ( Industrial decreased consumption during
+    the Beryl period - segmentsND_HEAVY the only segment to increase.6%)
+    - Largest absolutelines: COM_LARGE (-833kWh), IND_LIGHT (-725 -
+    Largest percentage declineV_LOCAL (-11  The data shows the impact of
+    Hurricane Beryl, where powerages and disruptions led to
+    significantly reduced consumption across segments. The increase in
+    heavy in
+
+========================================================================
+FINAL VERDICT: GREEN
