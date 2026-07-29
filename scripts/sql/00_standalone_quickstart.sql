@@ -370,6 +370,11 @@ SELECT
 FROM PRODUCTION.SUBSTATIONS s;
 
 -- Topology Feeders View (columns must match backend server_fastapi.py _fetch_feeders query)
+-- ONE ROW PER TRANSFORMER. Do NOT join CIRCUIT_METADATA on SUBSTATION_ID: circuits
+-- are per-substation, so that join fans out every transformer once per circuit on its
+-- substation (measured 50x on 2026-07-29). CIRCUIT_ID is a deterministic scalar pick.
+-- LOAD_UTILIZATION_PCT is computed from real load/capacity, never RANDOM(), so the
+-- view returns identical values across runs.
 CREATE OR REPLACE VIEW FLUX_OPS_CENTER_TOPOLOGY_FEEDERS AS
 SELECT 
     tm.SUBSTATION_ID,
@@ -379,19 +384,19 @@ SELECT
     s.LONGITUDE AS FROM_LONGITUDE,
     tm.LATITUDE AS TO_LATITUDE,
     tm.LONGITUDE AS TO_LONGITUDE,
-    ROUND(30 + UNIFORM(0::FLOAT, 60::FLOAT, RANDOM()), 2) AS LOAD_UTILIZATION_PCT,
-    c.CIRCUIT_ID,
+    CASE
+        WHEN tm.CAPACITY_KVA IS NULL OR tm.CAPACITY_KVA = 0 THEN NULL
+        ELSE ROUND(100.0 * tm.CURRENT_LOAD_KVA / tm.CAPACITY_KVA, 2)
+    END AS LOAD_UTILIZATION_PCT,
+    (SELECT MIN(c.CIRCUIT_ID) FROM PRODUCTION.CIRCUIT_METADATA c
+      WHERE c.SUBSTATION_ID = tm.SUBSTATION_ID) AS CIRCUIT_ID,
     tm.CAPACITY_KVA AS RATED_KVA,
     ROUND(HAVERSINE(s.LATITUDE, s.LONGITUDE, tm.LATITUDE, tm.LONGITUDE), 3) AS DISTANCE_KM,
-    CASE c.VOLTAGE_CLASS 
-        WHEN '4KV' THEN '4kV' 
-        WHEN '12KV' THEN '12kV' 
-        WHEN '25KV' THEN '25kV' 
-        ELSE '12kV' 
-    END AS VOLTAGE_LEVEL
+    -- Keep the decimal point: the frontend excludes feeders whose voltage string
+    -- contains '138', '230' or '345', so '34.5 kV' must not render as '345'.
+    COALESCE(TO_VARCHAR(ROUND(tm.PRIMARY_VOLTAGE_KV, 2)) || ' kV', '12.47 kV') AS VOLTAGE_LEVEL
 FROM PRODUCTION.TRANSFORMER_METADATA tm
 JOIN PRODUCTION.SUBSTATIONS s ON tm.SUBSTATION_ID = s.SUBSTATION_ID
-LEFT JOIN PRODUCTION.CIRCUIT_METADATA c ON c.SUBSTATION_ID = tm.SUBSTATION_ID
 WHERE tm.LATITUDE IS NOT NULL AND s.LATITUDE IS NOT NULL;
 
 -- Grid Topology Edges
