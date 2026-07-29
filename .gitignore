@@ -61,6 +61,10 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# Transient run artifacts from convergence-loop.sh / test harnesses
+logs/deployment_report_*.md
+logs/test_results_*.json
+
 # Build outputs
 dist/
 build/
