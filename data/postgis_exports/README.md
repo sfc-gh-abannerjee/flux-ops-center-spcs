@@ -26,6 +26,22 @@ These files are **NOT stored in git** due to their size. Download from GitHub Re
 | `grid_assets_cache.csv.gz` | `grid_assets_cache` | 726,263 | ~55MB | Unified asset cache for deck.gl |
 | `topology_connections_cache.csv.gz` | `topology_connections_cache` | 153,592 | ~5MB | Network topology connections |
 
+> **⚠ These exports predate the 2026-07-29 topology regeneration — restoring from them
+> reverts it.** The row counts above are accurate for the CSV files, but the live database
+> has moved on:
+>
+> | Table | This export | Live (2026-07-29) |
+> |---|---|---|
+> | `topology_connections_cache` | 153,592 | **170,750** |
+> | `substations` | 275, **legacy** `SUB-HOU-###` / `SUB-####` keys | 275, canonical `SUB-HOU-####` |
+> | `transformers` | 91,554 | 91,554 in Postgres, but **101,791** in Snowflake |
+>
+> Restoring these files would reintroduce the legacy substation key space, which does not
+> join to the current Snowflake data — the dashboard status overlay would match nothing.
+> Re-export before relying on this as a backup, or re-run
+> `backend/scripts/sync_snowflake_to_postgres.py` afterwards to bring topology back up to
+> date. `public.substation_id_xref` holds the legacy→canonical mapping.
+
 ## Downloading Data
 
 ### Option 1: From GitHub Releases (Recommended)

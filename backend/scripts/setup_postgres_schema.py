@@ -32,26 +32,52 @@ USAGE:
     # Run setup
     python setup_postgres_schema.py
 
-TABLES CREATED:
+TABLES CREATED (these are what the DDL below actually creates):
+    - topology_connections_cache: Grid topology edges
+    - vegetation_risk: Tree locations with pre-computed risk scores
+    - osm_water: Water body polygons for map visualization
+    - building_footprints: Building footprints for impact analysis
+    - grid_power_lines: Power line geometries
     - meters_spatial: Smart meter locations with grid connectivity
     - substations_spatial: Substation locations with capacity data
     - transformers_spatial: Transformer locations with attributes
-    - power_lines_lod: Power line geometries with LOD optimization
     - poles_spatial: Utility pole locations from OSM
-    - osm_buildings: Building footprints for impact analysis
-    - osm_water: Water body polygons for map visualization
-    - vegetation_risk_cache: Tree locations with pre-computed risk scores
-    - topology_connections_cache: Grid topology with PostGIS geometries
 
-SNOWFLAKE SOURCE TABLES:
-    - METER_INFRASTRUCTURE → meters_spatial (596K rows)
-    - SUBSTATIONS → substations_spatial (275 rows)
-    - TRANSFORMER_METADATA → transformers_spatial (91K rows)
-    - GRID_POWER_LINES → power_lines_lod (13K rows)
-    - OSM_POLES_TRULY_LAND_ONLY → poles_spatial (62K rows)
-    - HOUSTON_BUILDINGS_CLEAN → osm_buildings (2.6M rows)
-    - HOUSTON_WATER_BODIES → osm_water (10K rows)
-    - VEGETATION_POWER_LINE_RISK → vegetation_risk_cache (3.6K rows)
+WARNING -- 2026-07-29: this script does NOT describe the live instance.
+
+    Only the first 5 tables above exist in FLUX_OPS_POSTGRES. The four
+    *_spatial tables were never adopted; the live instance uses different
+    names for the same data:
+
+        meters_spatial       -> meter_locations_enhanced (100,000 rows)
+        substations_spatial  -> substations              (275)
+        transformers_spatial -> transformers             (91,554)
+        poles_spatial        -> (no equivalent; poles live only in Snowflake)
+
+    The live instance also holds tables this script never creates:
+    grid_assets_cache (726,263), customers_spatial (100,000),
+    circuit_status_realtime (8,842), outages (18,689),
+    power_lines_spatial (5,141), substation_id_xref (275).
+
+    So the live schema came from the CSV/release load, not from here. Running
+    this script against FLUX_OPS_POSTGRES would create four unused empty
+    tables alongside the real ones. Reconcile the naming before relying on it.
+
+    An earlier version of this docstring also claimed a vegetation_risk_cache
+    table; no such table exists, and the DDL below correctly says
+    vegetation_risk.
+
+SNOWFLAKE SOURCE TABLES (row counts verified 2026-07-29):
+    - METER_INFRASTRUCTURE        100,000  (docstring previously said 596K)
+    - SUBSTATIONS                     275
+    - TRANSFORMER_METADATA        101,791  (previously said 91K)
+    - GRID_POWER_LINES             ~13,104
+    - GRID_POLES_INFRASTRUCTURE     68,959 (previously named OSM_POLES_TRULY_LAND_ONLY, 62K)
+    - HOUSTON_BUILDINGS_CLEAN         2.6M
+    - HOUSTON_WATER_BODIES           ~12.8K
+    - VEGETATION_RISK_ENHANCED           0  <- EMPTY. Postgres vegetation_risk
+                                            holds the only copy (49,265 rows).
+                                            Do not sync this direction.
 
 See docs/POSTGRES_SYNC_RELIABILITY.md for sync architecture details.
 """

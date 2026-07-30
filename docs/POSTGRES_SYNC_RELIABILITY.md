@@ -1,40 +1,86 @@
 # Snowflake to Postgres Sync Architecture
 
-> **Document Version**: February 2026
+> **Document Version**: July 29, 2026 (corrected). Originally February 2026.
 >
-> This document reflects design decisions made based on Snowflake Postgres (public preview) capabilities available at the time of writing. As Snowflake Postgres and related features (OpenFlow, CDC, etc.) evolve, the patterns and recommendations described here may change. Always consult the latest [Snowflake documentation](https://docs.snowflake.com/) for current best practices.
+> **⚠ The February 2026 version of this document was wrong in two important ways, and both
+> are corrected below.**
+>
+> 1. **It named two Postgres instances that no longer exist.** `FLUX_OPERATIONS_POSTGRES`
+>    (host `mthi2s7canh3xpfhyzdhuuj7pu…`) was deleted along with the `cpe_demo_CLI` account
+>    on 2026-05-23, and `FLUX_OPS_POSTGRES_TEST` (`bnubb2dxdreifnzikupmf2vpmq…`) is also
+>    gone. `SHOW POSTGRES INSTANCES` on 2026-07-29 returns exactly three, only one of which
+>    is ours.
+> 2. **It reported the sync layers as "✅ Match" when the sync had never run.** Verified
+>    2026-07-29: all three functions in `sync_snowflake_to_postgres.py` referenced columns
+>    that existed on neither side, and two of them targeted Postgres tables that do not
+>    exist. `verify_sync()` counted those phantom tables, so it could never have reported a
+>    discrepancy. Row counts agreeing was a coincidence of a one-off CSV load, not evidence
+>    of a working pipeline. Fixed in `95d6b9d`.
+>
+> Treat "✅ Match" in any older revision of this document as unverified.
 
 ## Overview
 
-This document describes the architecture for syncing data from Snowflake (source of truth) to Snowflake Managed Postgres for PostGIS spatial queries.
+This document describes the architecture for syncing data from Snowflake to Snowflake
+Managed Postgres for PostGIS spatial queries.
+
+**Snowflake is not universally the source of truth here.** For vegetation it is the
+opposite: `FLUX_DB.APPLICATIONS.VEGETATION_RISK_ENHANCED` holds **0 rows** while
+`public.vegetation_risk` holds **49,265** loaded from CSV. Syncing that layer
+Snowflake→Postgres would destroy the only copy. Each writer now refuses to `TRUNCATE`
+when its source query returns zero rows.
 
 ---
 
-## Postgres Instances
+## Postgres Instances (verified live 2026-07-29)
 
-| Instance | Host | Purpose | Version |
-|----------|------|---------|---------|
-| `FLUX_OPERATIONS_POSTGRES` | `mthi2s7canh3xpfhyzdhuuj7pu...snowflake.app` | **Production** | PG 17 |
-| `FLUX_OPS_POSTGRES_TEST` | `bnubb2dxdreifnzikupmf2vpmq...snowflake.app` | Testing/Development | PG 18 |
+| Instance | Host | Purpose | Version | State |
+|----------|------|---------|---------|-------|
+| **`FLUX_OPS_POSTGRES`** | `73ln3c2u3valnms7n6zpq376ji…snowflake.app` | **The only Flux instance** — PostGIS 3.6.2, HIGHMEM_XL, 100 GB, HA false | PG 16.11 | READY |
+| `GAMING_TXNS` | `a4ovyldmmneopp5bu2tdo6gyvq…snowflake.app` | Unrelated demo, not Flux | PG 18 | SUSPENDED |
+| `PG_SKO_TASTYBYTES` | `gafj33twlre55dtkrlanup2lkq…snowflake.app` | Unrelated demo, not Flux | PG 18 | SUSPENDED |
+
+There is **no test/staging Postgres instance.** Any procedure in this document that assumes
+one needs rewriting before use.
 
 ---
 
-## Production Data Validation (Feb 2026)
+## Sync layers — actual state 2026-07-29
 
-| Layer | Snowflake Source | Prod Postgres Table | Rows | Status |
-|-------|------------------|---------------------|------|--------|
-| Substations | `SUBSTATIONS` | `substations` | 275 | ✅ Match |
-| Transformers | `TRANSFORMER_METADATA` | `transformers` | 91,554 | ✅ Match |
-| Power Lines | `GRID_POWER_LINES` | `grid_power_lines` | 13,104 | ✅ Match |
-| Buildings | `HOUSTON_BUILDINGS_CLEAN` | `building_footprints` | 2,670,707 | ✅ Match |
-| Water Bodies | `HOUSTON_WATER_BODIES` | `osm_water` | 12,758 | ✅ Synced |
-| Vegetation | `VEGETATION_POWER_LINE_RISK` | `vegetation_risk` | 49,265 | ✅ Synced |
-| Meters | `METER_INFRASTRUCTURE` | `meter_locations_enhanced` | 100,000 | ✅ Subset |
-| Customers | N/A | `customers_spatial` | 100,000 | ✅ Synced |
+| Layer | Snowflake source | Postgres target | Snowflake rows | Postgres rows | State |
+|-------|------------------|-----------------|---------------|--------------|-------|
+| Topology edges | `TRANSFORMER_METADATA` + `GRID_POLES_INFRASTRUCTURE` | `topology_connections_cache` | 170,750 edges | **170,750** | ✅ Refreshed 2026-07-29 |
+| Substations | `SUBSTATIONS` | `substations` | 275 | 275 | ✅ Keys remapped to canonical |
+| Transformers | `TRANSFORMER_METADATA` | `transformers` | **101,791** | **91,554** | ⚠ **STALE** — sync corrected but not yet run |
+| Vegetation | `VEGETATION_RISK_ENHANCED` | `vegetation_risk` | **0** | **49,265** | ⛔ **Do not sync** — would wipe Postgres |
+| Power lines | `GRID_POWER_LINES` | `grid_power_lines` | — | 13,104 | Loaded from CSV, not synced |
+| Buildings | `HOUSTON_BUILDINGS_CLEAN` | `building_footprints` | — | 2,670,707 | Loaded from CSV, not synced |
+| Water bodies | `HOUSTON_WATER_BODIES` | `osm_water` | — | 12,758 | Loaded from CSV, not synced |
+| Meters | `METER_INFRASTRUCTURE` | `meter_locations_enhanced` | 100,000 | 100,000 | Loaded from CSV; no sync function exists |
+| Customers | n/a | `customers_spatial` | — | 100,000 | Postgres-only |
+
+**`topology_connections_cache` is edge-shaped and child→parent, with no `geom` column:**
+`from_asset_id, to_asset_id, from_circuit_id, to_circuit_id, from_latitude, from_longitude,
+to_latitude, to_longitude, connection_type, last_updated`. Two `connection_type` values:
+`feeds_to` (transformer→substation, 101,791) and `mounts` (pole→transformer, 68,959).
+
+**The sync is MANUAL.** There is no cron job and no Snowflake Task, despite what the
+scheduling sections below imply.
 
 ---
 
 ## Architecture
+
+> **⚠ The diagram below describes a design that was never built.** There is **no**
+> `SYNC_TOPOLOGY_TO_POSTGRES()` stored procedure — `INFORMATION_SCHEMA.PROCEDURES` in
+> `FLUX_DB` returns zero procedures matching `%SYNC%` or `%POSTGRES%` (checked
+> 2026-07-29). There is also no `FLUX_OPS_CENTER_ASSETS` object, and
+> `FLUX_OPS_CENTER_TOPOLOGY` is a view, not a 153K-row table.
+>
+> What actually exists is a **manually invoked local script**,
+> `backend/scripts/sync_snowflake_to_postgres.py`, run from a laptop against
+> `connection_name="se_demo"`. Read the diagram as intended design, not as deployed
+> architecture.
 
 ```mermaid
 flowchart TB

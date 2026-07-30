@@ -47,6 +47,12 @@ The 10 PostGIS spatial layers (390MB compressed) are required for the map visual
 | grid_power_lines.csv.gz | grid_power_lines | 13,104 | 800KB |
 | substations.csv.gz | substations | 275 | 12KB |
 
+> **⚠ Snapshot is pre-2026-07-29.** These counts describe the exported CSVs, which predate
+> the topology regeneration. Live values differ: `topology_connections_cache` is now
+> **170,750** (not 153,592), and the `substations` keys in this export are the **legacy**
+> format that no longer joins to Snowflake. See `data/postgis_exports/README.md` for the
+> full caveat before restoring.
+
 ---
 
 ## Critical Gap 2: Static vs Dynamic Data Strategy

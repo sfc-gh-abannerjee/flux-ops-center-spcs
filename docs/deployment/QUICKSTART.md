@@ -53,7 +53,13 @@ snow sql -c my_connection -f scripts/sql/00_standalone_quickstart.sql
 
 **Created:**
 - `FLUX_DB` database with schemas (PRODUCTION, APPLICATIONS, ML_DEMO, CASCADE_ANALYSIS, RAW)
-- Sample data: 25 substations, 200 transformers, 50 circuits, 500 meters
+- Sample data: 25 substations, 50 circuits, 100 transformers, 200 poles, 500 meters, 15 outages, 30 work orders
+
+> This is a deliberately **small bootstrap sample**, not the full dataset. The live
+> `se_demo` account holds 275 substations, 8,848 circuits, 101,791 transformers, 68,959
+> poles, 100,000 meters and 288M AMI readings — built by
+> `flux-utility-solutions/scripts/31_regenerate_coherent_topology.sql`, not by this
+> quickstart. Don't compare the two and conclude something is missing.
 
 ### Step 2: Deploy the Application
 

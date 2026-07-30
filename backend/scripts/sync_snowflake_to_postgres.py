@@ -6,10 +6,19 @@ Sync Snowflake Data to Postgres Cache
 This script syncs topology and spatial data from Snowflake (source of truth) to
 Snowflake Managed Postgres for PostGIS spatial query acceleration.
 
+WARNING -- "Snowflake is the source of truth" is NOT universally true here.
+Verified 2026-07-29: FLUX_DB.APPLICATIONS.VEGETATION_RISK_ENHANCED holds 0 rows
+while Postgres public.vegetation_risk holds 49,265. For vegetation, POSTGRES is
+currently the only copy of the data -- it was loaded from CSV, not from Snowflake.
+Running sync_vegetation() against the empty Snowflake table would TRUNCATE and
+replace 49,265 real rows with nothing. Every writer below therefore refuses to
+truncate when its source query returns zero rows (see _guard_nonempty).
+
 ARCHITECTURE:
 - Reads data from Snowflake using snowflake-connector-python
 - Writes to Postgres using psycopg2 with batch inserts
-- Uses atomic swap pattern (temp table -> truncate -> insert) for consistency
+- Each writer runs in ONE transaction, so a mid-load failure rolls back rather
+  than leaving the target truncated and empty
 
 PREREQUISITES:
 1. Run setup_postgres_schema.py first to create tables
@@ -94,7 +103,32 @@ def get_postgres_connection():
     )
 
 
-def sync_topology(sf_conn, pg_conn, batch_size: int = 5000):
+class EmptySourceError(RuntimeError):
+    """Raised when a Snowflake source query returns no rows."""
+
+
+def _guard_nonempty(rows, source, target, allow_empty=False):
+    """
+    Refuse to TRUNCATE a Postgres target when the Snowflake source came back empty.
+
+    Without this, an empty or mis-scoped source silently destroys the target: the
+    TRUNCATE succeeds, zero rows are inserted, the run reports success, and the
+    data is gone. That is a live hazard here rather than a hypothetical --
+    APPLICATIONS.VEGETATION_RISK_ENHANCED is empty while its Postgres counterpart
+    holds 49,265 rows loaded from CSV.
+
+    Pass allow_empty=True only when deliberately emptying a target.
+    """
+    if rows or allow_empty:
+        return
+    raise EmptySourceError(
+        f"Refusing to sync: source {source} returned 0 rows, which would "
+        f"TRUNCATE {target} and destroy whatever it currently holds. "
+        f"If this is intended, re-run with allow_empty=True."
+    )
+
+
+def sync_topology(sf_conn, pg_conn, batch_size: int = 5000, allow_empty: bool = False):
     """
     Sync grid topology EDGES from Snowflake to Postgres.
 
@@ -139,6 +173,8 @@ def sync_topology(sf_conn, pg_conn, batch_size: int = 5000):
     rows = sf_cursor.fetchall()
     row_count = len(rows)
     print(f"  Read {row_count:,} edges from Snowflake")
+    _guard_nonempty(rows, "PRODUCTION.TRANSFORMER_METADATA + GRID_POLES_INFRASTRUCTURE",
+                    "public.topology_connections_cache", allow_empty)
 
     # Write to Postgres. Use one transaction so a failure leaves the previous
     # contents intact rather than an empty table.
@@ -169,12 +205,18 @@ def sync_topology(sf_conn, pg_conn, batch_size: int = 5000):
 
 
 
-def sync_vegetation(sf_conn, pg_conn, batch_size: int = 5000):
+def sync_vegetation(sf_conn, pg_conn, batch_size: int = 5000, allow_empty: bool = False):
     """
     Sync vegetation risk data from Snowflake to Postgres.
 
     Source: FLUX_DB.APPLICATIONS.VEGETATION_RISK_ENHANCED
     Target: public.vegetation_risk
+
+    DO NOT RUN THIS AS-IS. Verified 2026-07-29: the Snowflake source holds 0 rows
+    and the Postgres target holds 49,265 that were loaded from CSV, so Postgres is
+    the only copy. _guard_nonempty will refuse the sync rather than wipe it. Populate
+    VEGETATION_RISK_ENHANCED first, or reverse the direction and treat Postgres as
+    the source.
     """
     print("Syncing vegetation...")
     start_time = time.time()
@@ -210,6 +252,8 @@ def sync_vegetation(sf_conn, pg_conn, batch_size: int = 5000):
     rows = sf_cursor.fetchall()
     row_count = len(rows)
     print(f"  Read {row_count:,} rows from Snowflake")
+    _guard_nonempty(rows, "APPLICATIONS.VEGETATION_RISK_ENHANCED",
+                    "public.vegetation_risk", allow_empty)
 
     pg_conn.autocommit = False
     pg_cursor = pg_conn.cursor()
@@ -239,7 +283,7 @@ def sync_vegetation(sf_conn, pg_conn, batch_size: int = 5000):
     return row_count
 
 
-def sync_transformers(sf_conn, pg_conn, batch_size: int = 5000):
+def sync_transformers(sf_conn, pg_conn, batch_size: int = 5000, allow_empty: bool = False):
     """
     Sync transformer metadata from Snowflake to Postgres.
 
@@ -274,6 +318,8 @@ def sync_transformers(sf_conn, pg_conn, batch_size: int = 5000):
     rows = sf_cursor.fetchall()
     row_count = len(rows)
     print(f"  Read {row_count:,} rows from Snowflake")
+    _guard_nonempty(rows, "PRODUCTION.TRANSFORMER_METADATA",
+                    "public.transformers", allow_empty)
 
     pg_conn.autocommit = False
     pg_cursor = pg_conn.cursor()
