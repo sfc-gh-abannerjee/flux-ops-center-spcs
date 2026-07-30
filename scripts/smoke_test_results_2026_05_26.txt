@@ -107,7 +107,7 @@ Agent: SNOWFLAKE_INTELLIGENCE.AGENTS.GRID_INTELLIGENCE_AGENT
     event: response.tool_result.status
     data: {"message":"Reviewing search results from search_compliance_docs","sequence_number":7,"status":"sending_search_results","tool_type":"cortex_search","tool_use_id":"toolu_bdrk_01SpWhLKyjJHc5tPN5CC
     event: response.tool_result
-    data: {"content":[{"json":{"search_results":[{"columns":{"@CONFIDENCE_SCORE":"1"},"doc_id":"CNP-STD-001","doc_title":"CenterPoint Energy Transformer Loading Standards","id":"cs_7d3efa1d-1af2-40e0-b0cd
+    data: {"content":[{"json":{"search_results":[{"columns":{"@CONFIDENCE_SCORE":"1"},"doc_id":"UTIL-STD-001","doc_title":"Regional Utility Transformer Loading Standards","id":"cs_7d3efa1d-1af2-40e0-b0cd
     event: response.tool_result.status
     data: {"message":"Reviewing search results from search_technical_docs","sequence_number":9,"status":"sending_search_results","tool_type":"cortex_search","tool_use_id":"toolu_bdrk_013VUsM4i4xRSkknJMjeo
 
