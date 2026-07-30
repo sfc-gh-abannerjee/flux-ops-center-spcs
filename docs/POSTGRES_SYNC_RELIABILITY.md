@@ -64,105 +64,141 @@ one needs rewriting before use.
 to_latitude, to_longitude, connection_type, last_updated`. Two `connection_type` values:
 `feeds_to` (transformer→substation, 101,791) and `mounts` (pole→transformer, 68,959).
 
-**The sync is MANUAL.** There is no cron job and no Snowflake Task, despite what the
-scheduling sections below imply.
+**The sync is MANUAL.** There is no cron job, no Snowflake Task and no stream trigger — see
+"Snowflake Objects" below, which now lists what actually exists.
 
 ---
 
 ## Architecture
 
-> **⚠ The diagram below describes a design that was never built.** There is **no**
-> `SYNC_TOPOLOGY_TO_POSTGRES()` stored procedure — `INFORMATION_SCHEMA.PROCEDURES` in
-> `FLUX_DB` returns zero procedures matching `%SYNC%` or `%POSTGRES%` (checked
-> 2026-07-29). There is also no `FLUX_OPS_CENTER_ASSETS` object, and
-> `FLUX_OPS_CENTER_TOPOLOGY` is a view, not a 153K-row table.
->
-> What actually exists is a **manually invoked local script**,
-> `backend/scripts/sync_snowflake_to_postgres.py`, run from a laptop against
-> `connection_name="se_demo"`. Read the diagram as intended design, not as deployed
-> architecture.
+The diagram below reflects what is actually deployed. Earlier revisions showed a
+Snowflake-resident `SYNC_TOPOLOGY_TO_POSTGRES()` stored procedure fed by
+`FLUX_OPS_CENTER_TOPOLOGY` and a `FLUX_OPS_CENTER_ASSETS` object; none of those exist. The
+real mechanism is a local script an operator runs by hand.
 
 ```mermaid
 flowchart TB
-    subgraph SF["Snowflake (Source of Truth)"]
-        TOPOLOGY["FLUX_OPS_CENTER_TOPOLOGY<br/>(153K+ rows)"]
-        ASSETS["FLUX_OPS_CENTER_ASSETS"]
-        SYNC["SYNC_TOPOLOGY_TO_POSTGRES()<br/>Python Stored Procedure"]
-        
-        TOPOLOGY --> SYNC
-        ASSETS --> SYNC
+    subgraph SF["Snowflake — FLUX_DB.PRODUCTION"]
+        XFMR["TRANSFORMER_METADATA<br/>101,791"]
+        POLES["GRID_POLES_INFRASTRUCTURE<br/>68,959"]
+        SUBS["SUBSTATIONS<br/>275"]
     end
-    
-    subgraph PG["Snowflake Managed Postgres"]
-        CACHE["topology_connections_cache<br/>(PostGIS-enabled)"]
-        SETTINGS["Connection Settings:<br/>• idle_timeout: 60s<br/>• statement_timeout: 300s"]
+
+    subgraph LOCAL["Operator laptop — MANUAL"]
+        SCRIPT["backend/scripts/<br/>sync_snowflake_to_postgres.py<br/>connection_name = se_demo"]
+        GUARD["_guard_nonempty()<br/>refuses TRUNCATE on empty source"]
+        SCRIPT --> GUARD
     end
-    
-    SYNC -->|"psycopg2<br/>AUTOCOMMIT"| CACHE
+
+    subgraph PG["Snowflake Managed Postgres — FLUX_OPS_POSTGRES"]
+        CACHE["topology_connections_cache<br/>170,750 edges<br/>feeds_to + mounts, no geom"]
+    end
+
+    XFMR --> SCRIPT
+    POLES --> SCRIPT
+    SUBS --> SCRIPT
+    GUARD -->|"psycopg2 execute_batch<br/>ONE transaction"| CACHE
 ```
 
 ---
 
 ## Sync Strategy
 
-The sync uses a **cache-aside pattern** with two reliability mechanisms:
+A **full-refresh cache-aside** pattern: `TRUNCATE` then batch-insert, inside a single
+transaction, invoked by hand.
 
-### Autocommit Mode
+### One transaction per writer
 
-The `SYNC_TOPOLOGY_TO_POSTGRES()` procedure uses autocommit for predictable behavior:
+Each writer opens a transaction, truncates, inserts, and commits — or rolls back:
 
 ```python
-conn = psycopg2.connect(...)
-conn.autocommit = True  # Each statement commits immediately
+pg_conn.autocommit = False
+try:
+    pg_cursor.execute("TRUNCATE TABLE topology_connections_cache;")
+    execute_batch(pg_cursor, INSERT_SQL, rows, page_size=batch_size)
+    pg_conn.commit()
+except Exception:
+    pg_conn.rollback()
+    raise
 ```
 
-**Benefits**:
-- Predictable commit behavior
-- Atomic swap pattern (temp table → truncate → insert) for data consistency
-- Suitable for cache tables that can be fully refreshed
+This replaced an `autocommit = True` + `TRUNCATE` sequence. Under autocommit the truncate
+commits immediately, so a failure partway through the insert left the table **empty** with
+no way back. Earlier revisions of this document described that autocommit behaviour as a
+reliability *benefit*; it was the opposite.
 
-### Connection Timeouts
+### Empty-source guard
 
-Role-level settings ensure connections are cleaned up:
+`_guard_nonempty()` runs before every `TRUNCATE` and aborts when the Snowflake source
+returned zero rows. This is not hypothetical — `APPLICATIONS.VEGETATION_RISK_ENHANCED` is
+empty while `public.vegetation_risk` holds 49,265 rows, so an unguarded
+`sync_vegetation()` would silently delete the only copy. Override deliberately with
+`allow_empty=True`.
+
+### Connection timeouts
+
+Role-level settings, if the `application` role is in use:
 
 ```sql
 ALTER ROLE application SET idle_in_transaction_session_timeout = '60s';
 ALTER ROLE application SET statement_timeout = '300s';
 ```
 
-**Benefits**:
-- Automatic cleanup of idle connections
-- Prevents long-running queries from blocking resources
-- Applies consistently to all application connections
-
 ---
 
-## Snowflake Objects
+## Snowflake Objects — verified 2026-07-29
 
-### Stored Procedures
+### Stored procedures
 
-| Procedure | Schema | Purpose |
-|-----------|--------|---------|
-| `SYNC_TOPOLOGY_TO_POSTGRES()` | APPLICATIONS | Main sync procedure |
-| `SYNC_VEGETATION_TO_POSTGRES()` | APPLICATIONS | Vegetation data sync |
-| `SYNC_TRANSFORMERS_TO_POSTGRES()` | APPLICATIONS | Transformer data sync |
-| `CONFIGURE_POSTGRES_TIMEOUT()` | APPLICATIONS | Configure/verify PG settings |
+**Nothing Postgres-related is deployed.** `SHOW PROCEDURES IN DATABASE FLUX_DB` returns 48
+rows, of which 40 are Snowflake built-ins or rollback-clone copies. The 8 user-defined ones
+are PDF/AMI helpers with no Postgres involvement:
+`INGEST_PDF_STAGE_TO_CHUNKS`, `INGEST_PDF_STAGE_TO_CHUNKS_VALIDATE`, `LIST_PDF_DOCS_PROC`,
+`LIST_PDF_DOCS_SP`, `PARSE_AND_EXTRACT`, `PARSE_AND_EXTRACT_VALIDATE` (APPLICATIONS) and
+`GENERATE_AMI_CHUNK`, `VALIDATE_AMI_CHUNK` (PRODUCTION).
 
-### Tasks
+The four procedures earlier revisions of this document listed —
+`SYNC_TOPOLOGY_TO_POSTGRES()`, `SYNC_VEGETATION_TO_POSTGRES()`,
+`SYNC_TRANSFORMERS_TO_POSTGRES()`, `CONFIGURE_POSTGRES_TIMEOUT()` — **do not appear anywhere,
+not even in the SQL sources.** They were never written.
 
-| Task | Schedule | Purpose |
-|------|----------|---------|
-| `TASK_SYNC_TOPOLOGY_DAILY` | 4 AM | Daily full refresh |
-| `TASK_SYNC_TOPOLOGY_ON_CHANGE` | Every minute (when stream has data) | Incremental sync |
+What *does* exist as an undeployed definition is `scripts/sql/06_postgres_sync.sql`. It
+declares 7 procedures and 1 task under different names:
 
-### Secrets & Integrations
+| Object | Type | Deployed? |
+|---|---|---|
+| `LOG_SYNC_START`, `LOG_SYNC_COMPLETE` | procedure | ❌ |
+| `SETUP_DYNAMIC_POSTGRES_TABLES` | procedure | ❌ |
+| `SYNC_OUTAGES_TO_POSTGRES` | procedure | ❌ |
+| `SYNC_WORK_ORDERS_TO_POSTGRES` | procedure | ❌ |
+| `SYNC_CIRCUIT_STATUS_TO_POSTGRES` | procedure | ❌ |
+| `SYNC_ALL_DYNAMIC_TO_POSTGRES` | procedure | ❌ |
+| `TASK_DYNAMIC_POSTGRES_SYNC` | task | ❌ |
 
-| Object | Type | Purpose |
-|--------|------|---------|
-| `POSTGRES_CREDENTIALS` | Secret (PASSWORD) | Production Postgres credentials |
-| `POSTGRES_TEST_CREDENTIALS` | Secret (PASSWORD) | Test Postgres credentials |
-| `FLUX_POSTGRES_INTEGRATION` | External Access Integration | Network access to production Postgres |
-| `FLUX_POSTGRES_TEST_INTEGRATION` | External Access Integration | Network access to test Postgres |
+That file covers the *dynamic* layers (outages, work orders, circuit status) — a different
+scope from the topology/vegetation/transformer sync in
+`backend/scripts/sync_snowflake_to_postgres.py`, which is the maintained path and runs as a
+**local script, not in Snowflake**.
+
+### Tasks and streams
+
+**None.** `SHOW TASKS IN DATABASE FLUX_DB` and `SHOW STREAMS IN DATABASE FLUX_DB` both
+return **0**. `TASK_SYNC_TOPOLOGY_DAILY` and `TASK_SYNC_TOPOLOGY_ON_CHANGE` never existed
+under those names, so there is no 4 AM refresh and no stream-triggered incremental sync.
+Every refresh is a human running the script.
+
+### Secrets and integrations
+
+| Object | Type | Exists? |
+|---|---|---|
+| `FLUX_DB.APPLICATIONS.POSTGRES_CREDENTIALS` | Secret (PASSWORD) | ✅ yes — injected into the SPCS service as `VITE_POSTGRES_PASSWORD` via `secretKeyRef` |
+| `FLUX_POSTGRES_INTEGRATION` | External Access Integration | ✅ yes |
+| `POSTGRES_TEST_CREDENTIALS` | Secret | ❌ **no** — there is no test Postgres instance |
+| `FLUX_POSTGRES_TEST_INTEGRATION` | External Access Integration | ❌ **no** — `SHOW EXTERNAL ACCESS INTEGRATIONS` returns 16, and the only Flux/Postgres ones are `FLUX_POSTGRES_INTEGRATION`, `FLUX_CARTO_INTEGRATION` and the unrelated `POSTGRES_TASTYBYTES_EAI` |
+
+A clone copy of the secret also exists at
+`FLUX_DB.APPLICATIONS_PREREGEN_20260729.POSTGRES_CREDENTIALS` from the regeneration
+rollback clone.
 
 ---
 

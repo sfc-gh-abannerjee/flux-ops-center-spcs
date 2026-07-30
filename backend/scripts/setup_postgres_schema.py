@@ -32,52 +32,71 @@ USAGE:
     # Run setup
     python setup_postgres_schema.py
 
-TABLES CREATED (these are what the DDL below actually creates):
-    - topology_connections_cache: Grid topology edges
+TABLES CREATED (names match the live FLUX_OPS_POSTGRES instance):
+    - topology_connections_cache: Grid topology edges (child -> parent)
     - vegetation_risk: Tree locations with pre-computed risk scores
     - osm_water: Water body polygons for map visualization
     - building_footprints: Building footprints for impact analysis
     - grid_power_lines: Power line geometries
-    - meters_spatial: Smart meter locations with grid connectivity
-    - substations_spatial: Substation locations with capacity data
-    - transformers_spatial: Transformer locations with attributes
-    - poles_spatial: Utility pole locations from OSM
+    - meter_locations_enhanced: Smart meter locations with grid connectivity
+    - substations: Substation locations with capacity data
+    - transformers: Transformer locations with attributes
+    - poles_spatial: Utility pole locations -- see note below
 
-WARNING -- 2026-07-29: this script does NOT describe the live instance.
+2026-07-29: table names reconciled with the live instance.
 
-    Only the first 5 tables above exist in FLUX_OPS_POSTGRES. The four
-    *_spatial tables were never adopted; the live instance uses different
-    names for the same data:
+    This script used to create meters_spatial, substations_spatial and
+    transformers_spatial. Those names were never adopted -- the live instance
+    (populated from the CSV/release load, not from this script) uses
+    meter_locations_enhanced, substations and transformers. Running the old
+    version against FLUX_OPS_POSTGRES created four unused empty tables
+    alongside the real ones. The three with live counterparts are now renamed;
+    the existing index names (idx_meters_geom, idx_substations_geom, ...)
+    already matched the live ones, so only the table names changed.
 
-        meters_spatial       -> meter_locations_enhanced (100,000 rows)
-        substations_spatial  -> substations              (275)
-        transformers_spatial -> transformers             (91,554)
-        poles_spatial        -> (no equivalent; poles live only in Snowflake)
+    poles_spatial is KEPT but has NO live counterpart -- poles exist only in
+    Snowflake, as PRODUCTION.GRID_POLES_INFRASTRUCTURE (68,959 rows). Nothing
+    reads a Postgres poles table today. The DDL is retained so the layer can be
+    provisioned if it is ever needed; it is safe to skip.
 
-    The live instance also holds tables this script never creates:
+    An earlier version of this docstring also claimed a vegetation_risk_cache
+    table. No such table exists; the DDL below correctly says vegetation_risk.
+
+    Tables the live instance has that this script does NOT create:
     grid_assets_cache (726,263), customers_spatial (100,000),
     circuit_status_realtime (8,842), outages (18,689),
     power_lines_spatial (5,141), substation_id_xref (275).
 
-    So the live schema came from the CSV/release load, not from here. Running
-    this script against FLUX_OPS_POSTGRES would create four unused empty
-    tables alongside the real ones. Reconcile the naming before relying on it.
+SNOWFLAKE SOURCE TABLES -- verified 2026-07-29. Most do NOT exist.
 
-    An earlier version of this docstring also claimed a vegetation_risk_cache
-    table; no such table exists, and the DDL below correctly says
-    vegetation_risk.
+    Only three of the layers below actually have a Snowflake source. The rest of
+    the Postgres data was loaded from CSV / the GitHub release, which is why the
+    sync script has no function for them:
 
-SNOWFLAKE SOURCE TABLES (row counts verified 2026-07-29):
-    - METER_INFRASTRUCTURE        100,000  (docstring previously said 596K)
-    - SUBSTATIONS                     275
-    - TRANSFORMER_METADATA        101,791  (previously said 91K)
-    - GRID_POWER_LINES             ~13,104
-    - GRID_POLES_INFRASTRUCTURE     68,959 (previously named OSM_POLES_TRULY_LAND_ONLY, 62K)
-    - HOUSTON_BUILDINGS_CLEAN         2.6M
-    - HOUSTON_WATER_BODIES           ~12.8K
-    - VEGETATION_RISK_ENHANCED           0  <- EMPTY. Postgres vegetation_risk
-                                            holds the only copy (49,265 rows).
-                                            Do not sync this direction.
+      EXISTS in FLUX_DB:
+        - METER_INFRASTRUCTURE          100,000  (docstring previously said 596K)
+        - SUBSTATIONS                       275
+        - TRANSFORMER_METADATA          101,791  (previously said 91K)
+        - GRID_POLES_INFRASTRUCTURE      68,959  (previously mis-named
+                                                  OSM_POLES_TRULY_LAND_ONLY, 62K)
+
+      DOES NOT EXIST -- these were listed here but return nothing from
+      INFORMATION_SCHEMA.TABLES, confirmed with a wildcard search:
+        - HOUSTON_BUILDINGS_CLEAN     -> no such table. The closest is
+                                         RAW.HOUSTON_BUILDINGS_FOOTPRINTS, and
+                                         it has 0 rows, while Postgres
+                                         building_footprints has 2,670,707.
+        - HOUSTON_WATER_BODIES        -> no water table exists in FLUX_DB at all
+        - GRID_POWER_LINES            -> no such table; power lines exist only
+                                         in Postgres
+        - VEGETATION_POWER_LINE_RISK  -> no such table. VEGETATION_RISK_ENHANCED
+                                         exists but holds 0 rows, while Postgres
+                                         vegetation_risk holds 49,265.
+
+    So for buildings, water, power lines and vegetation, POSTGRES IS THE ONLY
+    COPY. Do not write a Snowflake -> Postgres sync for those layers without
+    first populating Snowflake; the sync script's _guard_nonempty will refuse
+    an empty source rather than truncate the real data.
 
 See docs/POSTGRES_SYNC_RELIABILITY.md for sync architecture details.
 """
@@ -285,10 +304,10 @@ def setup_power_lines(conn):
 
 def setup_meters(conn):
     """Create meters spatial table for smart meter locations."""
-    print("Creating meters_spatial...")
+    print("Creating meter_locations_enhanced...")
     with conn.cursor() as cur:
         cur.execute("""
-            CREATE TABLE IF NOT EXISTS meters_spatial (
+            CREATE TABLE IF NOT EXISTS meter_locations_enhanced (
                 id SERIAL PRIMARY KEY,
                 meter_id VARCHAR(100) NOT NULL,
                 latitude DOUBLE PRECISION NOT NULL,
@@ -311,28 +330,28 @@ def setup_meters(conn):
             
             -- Spatial index for proximity queries
             CREATE INDEX IF NOT EXISTS idx_meters_geom 
-                ON meters_spatial USING GIST (geom);
+                ON meter_locations_enhanced USING GIST (geom);
             
             -- Lookup indexes for grid topology queries
             CREATE INDEX IF NOT EXISTS idx_meters_transformer 
-                ON meters_spatial (transformer_id);
+                ON meter_locations_enhanced (transformer_id);
             CREATE INDEX IF NOT EXISTS idx_meters_circuit 
-                ON meters_spatial (circuit_id);
+                ON meter_locations_enhanced (circuit_id);
             CREATE INDEX IF NOT EXISTS idx_meters_substation 
-                ON meters_spatial (substation_id);
+                ON meter_locations_enhanced (substation_id);
             CREATE INDEX IF NOT EXISTS idx_meters_zip 
-                ON meters_spatial (zip_code);
+                ON meter_locations_enhanced (zip_code);
         """)
     conn.commit()
-    print("  meters_spatial created.")
+    print("  meter_locations_enhanced created.")
 
 
 def setup_substations(conn):
     """Create substations spatial table."""
-    print("Creating substations_spatial...")
+    print("Creating substations...")
     with conn.cursor() as cur:
         cur.execute("""
-            CREATE TABLE IF NOT EXISTS substations_spatial (
+            CREATE TABLE IF NOT EXISTS substations (
                 id SERIAL PRIMARY KEY,
                 substation_id VARCHAR(100) NOT NULL,
                 name VARCHAR(255),
@@ -354,24 +373,24 @@ def setup_substations(conn):
             
             -- Spatial index for proximity queries
             CREATE INDEX IF NOT EXISTS idx_substations_geom 
-                ON substations_spatial USING GIST (geom);
+                ON substations USING GIST (geom);
             
             -- Lookup indexes
             CREATE INDEX IF NOT EXISTS idx_substations_status 
-                ON substations_spatial (operational_status);
+                ON substations (operational_status);
             CREATE INDEX IF NOT EXISTS idx_substations_region 
-                ON substations_spatial (region);
+                ON substations (region);
         """)
     conn.commit()
-    print("  substations_spatial created.")
+    print("  substations created.")
 
 
 def setup_transformers(conn):
     """Create transformers spatial table."""
-    print("Creating transformers_spatial...")
+    print("Creating transformers...")
     with conn.cursor() as cur:
         cur.execute("""
-            CREATE TABLE IF NOT EXISTS transformers_spatial (
+            CREATE TABLE IF NOT EXISTS transformers (
                 id SERIAL PRIMARY KEY,
                 transformer_id VARCHAR(100) NOT NULL,
                 substation_id VARCHAR(100),
@@ -398,20 +417,20 @@ def setup_transformers(conn):
             
             -- Spatial index for proximity queries
             CREATE INDEX IF NOT EXISTS idx_transformers_geom 
-                ON transformers_spatial USING GIST (geom);
+                ON transformers USING GIST (geom);
             
             -- Lookup indexes
             CREATE INDEX IF NOT EXISTS idx_transformers_substation 
-                ON transformers_spatial (substation_id);
+                ON transformers (substation_id);
             CREATE INDEX IF NOT EXISTS idx_transformers_circuit 
-                ON transformers_spatial (circuit_id);
+                ON transformers (circuit_id);
             CREATE INDEX IF NOT EXISTS idx_transformers_status 
-                ON transformers_spatial (status);
+                ON transformers (status);
             CREATE INDEX IF NOT EXISTS idx_transformers_health 
-                ON transformers_spatial (health_score);
+                ON transformers (health_score);
         """)
     conn.commit()
-    print("  transformers_spatial created.")
+    print("  transformers created.")
 
 
 def setup_poles(conn):
@@ -469,14 +488,14 @@ def verify_setup(conn):
     print("\nVerifying setup...")
     tables = [
         ("building_footprints", "2.67M buildings"),
-        ("grid_power_lines", "13K power lines"),
-        ("vegetation_risk", "49K vegetation"),
-        ("osm_water", "12K water bodies"),
-        ("substations_spatial", "275 substations"),
-        ("transformers_spatial", "91K transformers"),
-        ("meters_spatial", "596K meters"),
-        ("poles_spatial", "62K poles"),
-        ("topology_connections_cache", "topology cache")
+        ("grid_power_lines", "13.1K power lines"),
+        ("vegetation_risk", "49,265 vegetation"),
+        ("osm_water", "12.8K water bodies"),
+        ("substations", "275 substations"),
+        ("transformers", "91,554 in PG / 101,791 in Snowflake"),
+        ("meter_locations_enhanced", "100,000 meters"),
+        ("poles_spatial", "no live counterpart - optional"),
+        ("topology_connections_cache", "170,750 edges")
     ]
     
     with conn.cursor() as cur:

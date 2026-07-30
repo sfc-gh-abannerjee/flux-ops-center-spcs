@@ -59,9 +59,11 @@ The 10 PostGIS spatial layers (390MB compressed) are required for the map visual
 
 ### Problem
 The `06_postgres_sync.sql` stored procedures are designed for **dynamic** sync from Snowflake to Postgres, but:
-1. They target table names that don't exist in production (`meters_spatial`, `substations_spatial`)
+1. **They were never deployed.** `SHOW PROCEDURES IN DATABASE FLUX_DB` (2026-07-29) contains none of them, and `SHOW TASKS` returns 0, so `TASK_DYNAMIC_POSTGRES_SYNC` never ran either. The file declares `LOG_SYNC_START`, `LOG_SYNC_COMPLETE`, `SETUP_DYNAMIC_POSTGRES_TABLES`, `SYNC_OUTAGES_TO_POSTGRES`, `SYNC_WORK_ORDERS_TO_POSTGRES`, `SYNC_CIRCUIT_STATUS_TO_POSTGRES`, `SYNC_ALL_DYNAMIC_TO_POSTGRES`.
 2. Production Postgres has cleaned/adjusted polygon geometries that Snowflake doesn't have
-3. Snowflake only has point data for most layers
+3. Snowflake only has point data for most layers — and for buildings, water, power lines and vegetation it has **no table at all**, so those layers exist only in Postgres
+
+> **Correction 2026-07-29.** This section previously said the procedures "target table names that don't exist in production (`meters_spatial`, `substations_spatial`)". That was true of `backend/scripts/setup_postgres_schema.py` — now fixed — but **not** of `06_postgres_sync.sql`, which never referenced those names; the only Postgres table it targets is `topology_connections_cache`.
 
 ### Solution: Two-Tier Data Strategy
 
