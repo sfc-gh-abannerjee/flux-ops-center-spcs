@@ -13,4 +13,4 @@ toml
 python-multipart
 python-dotenv
 pydantic-settings>=2.0.0
-orjson>=3.9.0
+orjson>=3.11.8
